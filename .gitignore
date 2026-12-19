@@ -1,0 +1,7 @@
+/build/
+*.o
+*.d
+*.moc
+*.so
+__pycache__/
+/worktrees/

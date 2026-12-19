@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download Qt5 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: NickelFix4
+          path: release-qt5
+
+      - name: Download Qt6 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: NickelFix6
+          path: release-qt6
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '
+            $0 == "## " tag { found = 1; next }
+            found && /^## /  { exit }
+            found            { print }
+          ' CHANGELOG.md > release-notes.md
+
+          # CHANGELOG.md is the source of the release notes: refuse to publish
+          # a release whose section is missing or empty.
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error file=CHANGELOG.md::No '## $GITHUB_REF_NAME' section found in CHANGELOG.md. Add one before tagging."
+            exit 1
+          fi
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: false
+          name: ${{ github.ref_name }}
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
+          files: |
+            release-qt5/KoboRoot.tgz
+            release-qt6/Kobo.tgz
