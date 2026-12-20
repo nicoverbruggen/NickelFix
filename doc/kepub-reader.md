@@ -1,10 +1,10 @@
 # KEPUB reader fixes
 
-This guide explains the KEPUB reader fixes inherited from NickelTypeFix. Use the [reader fixtures](reader-fixtures.md) to check their behavior on your firmware.
+Use the [reader fixtures](reader-fixtures.md) to check their behavior on your firmware.
 
 NickelFix4 corrects defects in Kobo's Qt 5.2 / QtWebKit / Monotype iType reader stack (firmware 4.x): most in text rendering, some in how fast a chapter opens. Each fix has its own configuration switch and checks its required targets. Some fixes share hooks or detours, so a missing target can disable several features. Passing these checks does not prove correct behavior for every font, book, or firmware.
 
-Fixes 1, 2, and 6 through 9 are **PLT hooks** (via NickelHook: it patches a library's `R_ARM_JUMP_SLOT` GOT entries, so it can intercept a *cross-library call* to an exported symbol). The justification fixes 3 and 4 and the letter-spacing fix 5 target functions that are **stripped/inlined** in the shipped binaries, leaving no symbol to hook, so they are applied as **in-memory byte patches** at startup (see [In-memory patching](#in-memory-patching)). Fixes 10 and 11 use a third technique: a short script run in the book's own frame, through the reader's own entry point for that (see [Script in the book's frame](#script-in-the-books-frame)). Nothing is written to any device library on disk; every change is made in the process's memory at boot and is gone when the mod is removed. This is interoperability bugfixing: no Kobo, Qt, or Monotype code is redistributed.
+Fixes 1, 2, 6 through 9, 15 and 16 are **PLT hooks** (via NickelHook: it patches a library's `R_ARM_JUMP_SLOT` GOT entries, so it can intercept a *cross-library call* to an exported symbol). The justification fixes 3 and 4 and the letter-spacing fix 5 target functions that are **stripped/inlined** in the shipped binaries, leaving no symbol to hook, so they are applied as **in-memory byte patches** at startup (see [In-memory patching](#in-memory-patching)). Fixes 10 and 11 use a third technique: a short script run in the book's own frame, through the reader's own entry point for that (see [Script in the book's frame](#script-in-the-books-frame)). Nothing is written to any device library on disk; every change is made in the process's memory at boot and is gone when the mod is removed. This is interoperability bugfixing: no Kobo, Qt, or Monotype code is redistributed.
 
 All addresses/offsets below are for the `4.6.2` WebKit/Qt build; the in-memory fixes locate their targets by **pattern**, not by absolute address, so they hold across firmware builds that keep the same instruction sequence.
 
@@ -384,6 +384,10 @@ Nickel's `EpubNetworkReply` delivers a local chapter to WebKit in chunks. On 4.4
 The fix hooks Nickel's import of `QTimer::singleShotImpl`. During a tracked chapter load, it changes a 100 ms interval to zero only when the receiver's exact Qt class is `EpubNetworkReply`. Qt still queues the original callback with the same receiver and timer type. It retains callback order, cancellation on receiver destruction, and the original chunk contents and sizes. Other classes, intervals, and calls outside the load window pass through. This does not depend on the shaper or `optimizeLegibility`.
 
 The existing chapter-start and load-finished hooks bound the window. Reader destruction closes it, and the existing 30-second limit prevents an unfinished load from keeping it active indefinitely. The feature has its own switch and requires the timer import plus both load hooks. Missing hooks leave the original delays in place. The ARM test checks interval guards, asynchronous execution, callback order, and receiver destruction.
+
+## Fix 16: Linked SVG images · `ntf_svg_images`
+
+Nickel can turn a linked SVG into a bitmap before scaling it up. The [hook](../src/nickel-qt5/kepub-reader/svg_images.cc) skips Kobo's image decoder for `image/svg+xml` at the [verified prefix check](../src/nickel-qt5/kepub-reader/svg_images.h) in `EpubNetworkReply`. WebKit receives the original SVG and draws it at the [displayed size](comparisons.md#fix-16-linked-svg-images).
 
 ## Script in the book's frame
 

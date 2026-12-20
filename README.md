@@ -71,11 +71,19 @@ On compatible firmware, open **My Books → Books → ⋯ → Rescan books** to 
 
 ### NickelFix4 (Kobo 4.x / Qt5)
 
-- **KEPUB reader:** Fifteen typography, layout and speed fixes from NickelTypeFix, including cleaner letter rendering, fixed justification and vertical CJK text, real small caps, fixed drop caps and faster chapter loading. See the [typography comparisons](doc/comparisons.md), [KEPUB reader guide](doc/kepub-reader.md) and [renderer flags](doc/configuration.md#nickelfix4-kepub-reader-flags).
+- **KEPUB reader:** Sixteen fixes, including sharper SVG images, cleaner letter rendering, corrected justification and vertical CJK text, real small caps, fixed drop caps and faster chapter loading. See the [reader comparisons](doc/comparisons.md), [KEPUB reader guide](doc/kepub-reader.md) and [renderer flags](doc/configuration.md#nickelfix4-kepub-reader-flags).
 - **Wi-Fi idle timeout:** Lets Wi-Fi turn off after 2 minutes of inactivity instead of 15 minutes when Bluetooth is off, without interrupting an active sync.
 - **Wishlist sync:** Skips unused price lookups during wishlist cleanup so syncing a large wishlist doesn't waste memory or leave background tasks running after sync finishes.
 - **Idle tap timers:** Only checks for long presses when you're touching the screen, instead of checking every 100 ms while the screen is idle.
 - Opens **My Books** faster in cover view on compatible Kobo 4.x firmware. See [My Books grid setup](doc/configuration.md#my-books-grid-setup).
+
+#### Sharper SVG images in KEPUBs
+
+NickelFix4 draws linked SVGs at their displayed size so fine lines stay sharp when enlarged.
+
+| Before | After |
+|---|---|
+| <img src="doc/images/screenshots/kepub-svg-before.png" alt="Blurry compass rose with gray bars on either side" width="375"> | <img src="doc/images/screenshots/kepub-svg-after.png" alt="Sharp compass rose with distinct tick marks and three fine lines on either side" width="375"> |
 
 ### NickelFix6 (Kobo/Tolino 5.x–6.x / Qt6)
 
@@ -94,7 +102,7 @@ See the [configuration and fix reference](doc/configuration.md) for every flag, 
 
 Packages target firmware generations, not device models. At startup, NickelFix checks the parts of Nickel that each fix uses. If a check fails, the fixes that need that part stay off. For example, a change to the EPUB cover worker can hide the cache action while leaving Rescan books available. Check `.adds/nickel-fix/nickel-fix.log` after firmware updates.
 
-On Kobo 4.21, NickelFix4 keeps the stock text shaper and skips real small caps, wishlist sync, Wi-Fi idle and library covers; the other KEPUB reader fixes remain active.
+On Kobo 4.21, NickelFix4 keeps the stock text shaper and skips real small caps, wishlist sync, Wi-Fi idle and library covers.
 
 See the [validation guide](doc/validation.md#compatibility-checks) for compatibility check details, NickelHook's boot failsafe and device acceptance tests.
 
@@ -105,9 +113,9 @@ Nickel-based Tolino 5.x uses Qt6 and takes NickelFix6. Android-based Tolino devi
 ## Documentation
 
 - [Configuration and fix reference](doc/configuration.md): all config flags, `optimizeLegibility`, migration notes and per-fix details.
-- [KEPUB typography comparisons](doc/comparisons.md): before/after/diff screenshots for the Qt5 KEPUB renderer fixes.
+- [KEPUB reader comparisons](doc/comparisons.md) show typography and SVG images before and after the fixes.
 - [KEPUB reader fixes](doc/kepub-reader.md): technical breakdown of the Qt5 KEPUB renderer patches.
-- [Reader fixtures](doc/reader-fixtures.md): how to reproduce KEPUB comparisons with public-domain books.
+- [Reader fixtures](doc/reader-fixtures.md): how to reproduce KEPUB comparisons with public-domain books and the compass fixture.
 - [Engineering guide for Rakuten Kobo](doc/kobo-engineering.md): affected firmware versions, root causes and source-level fix proposals.
 - [Validation and building](doc/validation.md): build details, headless tests, compatibility checks and device acceptance steps.
 

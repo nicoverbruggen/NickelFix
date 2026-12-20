@@ -1,10 +1,12 @@
 # Reader fixtures
 
-Adapted from NickelTypeFix. The reference captures describe the original renderer implementation; repeat the comparisons when validating NickelFix.
-
 These books exercise NickelFix4 on Kobo firmware 4.x. Copy the files in [books](https://github.com/nicoverbruggen/NickelTypeFix/tree/72c2bfe1742bb635d2988edceaea73257dd292a5/test/fixtures/books) to the device's USB storage, eject it and wait for the import. Keep the `.kepub.epub` extension: an ordinary `.epub` uses a different reader.
 
 The books contain public-domain excerpts, with the same text arranged differently to expose each defect. They have no embedded fonts. The headings and ornament are part of the fixture, not facsimiles of the source editions. English headings are bold; the Japanese title uses normal weight.
+
+## Linked SVG images
+
+Run `python3 test/svg_book.py build/Compass.kepub.epub` and copy the book to the reader. Follow the [SVG validation steps](validation.md#linked-svg-images).
 
 ## Before comparing
 

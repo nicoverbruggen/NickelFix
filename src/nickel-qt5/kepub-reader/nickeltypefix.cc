@@ -76,6 +76,7 @@
 #include "shape_cache.h"
 #include "vertical_font.h"
 #include "epub_delivery.h"
+#include "svg_images.h"
 #include "chapter_hooks.h"
 #include "detour.h"
 #include "small_caps.h"
@@ -207,7 +208,9 @@ ntf_fast_epub_delivery:1
 # fixes. 0 = off.
 ntf_smallcaps:1
 
-
+# Fix 16 - let WebKit draw linked SVG images at their displayed size in KEPUBs.
+# Set to 0 to use Nickel's image decoder.
+ntf_svg_images:1
 
 # Verbose logging to nickel-fix.log. Off by default: a healthy boot logs only the startup table.
 # Problems (a fix that can't apply, a failed write, a safety trip) are always logged, and a problem in this
@@ -247,6 +250,7 @@ extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "ntf_skip_parse_layout",  "1", "Fix 13 - skip the layout WebKit does mid-parse and discards, so long chapters open faster" },
     { "ntf_fast_epub_delivery", "1", "Fix 15 - deliver local EPUB chunks without the fixed 100 ms pause" },
     { "ntf_smallcaps",          "1", "Fix 14 - use the reading font's own small caps for font-variant: small-caps" },
+    { "ntf_svg_images",         "1", "Fix 16 - keep linked SVG images sharp in KEPUBs" },
     { "ntf_log",                "0", "verbose per-fix log to nickel-fix.log; off by default" },
     { NULL, NULL, NULL },
 };
@@ -1348,6 +1352,9 @@ extern "C" void ntf_patch_unsafe(const char *reason)
     _exit(1);
 }
 
+static bool ntf_svg_images() { return ntf_global_config_bool("ntf_svg_images", true); }
+static bool ntf_svg_images_active;
+
 static int ntf_init() {
     // NickelHook calls this during plugin loading, before a book is opened. It
     // resolves optional hooks, validates runtime-dependent values, applies the
@@ -1375,6 +1382,8 @@ static int ntf_init() {
         nfx_initialize_covers();
         return 0;
     }
+
+    if (ntf_svg_images()) ntf_svg_images_active = nfx::installSvgImages();
 
     // FIX 2 (vertical): learn the vertical-writing-mode enum values from Nickel itself.
     NTF_DBG("startup: vertical/reader syms cwvSetDir=%p cwvSettings=%p setUserCss=%p getUserCss=%p wvWebView=%p kepubCtor=%p kepubDtor=%p wdFromString=%p",
@@ -2731,6 +2740,8 @@ static void ntf_log_unavailable_fixes() {
         NTF_LOG("Note: the page-boundary clipping fix could not attach completely on this firmware, so it is sitting out (other fixes are unaffected).");
     if (ntf_skip_parse_layout() && !(ntf_parse_layout_ready && real_kbrb_startChapterLoad))
         NTF_LOG("Note: the mid-parse layout fix could not attach on this firmware, so it is sitting out (other fixes are unaffected).");
+    if (ntf_svg_images() && !ntf_svg_images_active)
+        NTF_LOG("Note: the SVG image fix could not attach. Nickel will decode linked SVG images.");
     if (ntf_fast_epub_delivery() && !ntf_epub_delivery_ready())
         NTF_LOG("Note: the EPUB delivery fix could not attach completely on this firmware, so the original chunk delays remain active.");
     if ((ntf_center_images() || ntf_dropcap_fix()) && !ntf_page_inspection_ready())
@@ -2769,6 +2780,7 @@ static void ntf_log_fix_statuses(ntf_hint_marker_state_t marker) {
     ntf_log_fix_row("Fast text shaping", ntf_fast_shaping(), ntf_shape_status.ng_enabled);
     ntf_log_fix_row("Line layout", ntf_fast_shaping(), ntf_line_layout_ready);
     ntf_log_fix_row("EPUB delivery", ntf_fast_epub_delivery(), ntf_epub_delivery_ready());
+    ntf_log_fix_row("SVG images", ntf_svg_images(), ntf_svg_images_active);
     ntf_log_fix_row("Small caps", ntf_smallcaps(), ntf_smallcaps_status.installed);
     ntf_log_fix_row("Mid-parse layout", ntf_skip_parse_layout(),
         ntf_parse_layout_ready && real_kbrb_startChapterLoad);

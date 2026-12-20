@@ -7,6 +7,7 @@
 #include "kepub-reader/detour_prologue.h"
 #include "kepub-reader/chapter_hooks.h"
 #include "kepub-reader/shaper_selector.h"
+#include "kepub-reader/svg_images.h"
 #include "../src/common/compat/code_signature.h"
 #include <QByteArray>
 #include <cstdio>
@@ -215,10 +216,82 @@ static void relocatedGestureLiterals()
     require(!match());
 }
 
+static void svgImages()
+{
+    using namespace nfx;
+    alignas(4) unsigned char storage[8192] = {};
+    auto *code = storage + 2;
+    const auto base = reinterpret_cast<uintptr_t>(code);
+    const auto caller = base + 28;
+    ModuleMemory memory;
+    memory.ranges = {{base - 2, base - 2 + sizeof storage, Read | Execute}};
+
+    // Stand in for the two PLT calls with direct Thumb calls to nearby stubs.
+    const uint16_t lookup[] = {
+        0x465a, 0x4618, 0xf8d9, 0x101c, 0x461c, 0x61bb, 0xf000, 0xf820,
+        0xf8df, 0x1b6c, 0x4620, 0x4479, 0xf000, 0xf820, 0x6278, 0x2800, 0xf000, 0x80a4
+    };
+    const uint16_t common[] = {0xf8df, 0x1a18, 0x2300, 0xf107, 0x0440, 0x9301, 0x9300,
+                               0x4620, 0x4479, 0x465a, 0x3114};
+    const uint16_t use[] = {0x6a7b, 0xb133, 0xf8df, 0x35d4, 0x447b, 0x7b1b, 0x2b00, 0xf040, 0x8428};
+    std::memcpy(code, lookup, sizeof lookup);
+    std::memcpy(code + 28 + 0x150, common, sizeof common);
+    std::memcpy(code + 28 + 0x5cc, use, sizeof use);
+    put<int32_t>(code + 28 + 0xb62, 0xc00 - 26);
+    std::memcpy(code + 0xc00, "image/", 7);
+    const auto parser = (base + 80) | 1;
+    const auto starts = (base + 92) | 1;
+    auto find = [&] { return svgImageCaller(memory, parser, starts); };
+    require(find() == caller);
+    require(!svgImageCaller(memory, 0, starts));
+    require(!svgImageCaller(memory, parser, 0));
+    require(!svgImageCaller(memory, parser, starts + 4));
+    for (unsigned i : {0u, 14u, 18u, 26u, 28u, 34u, 28u + 0x150, 28u + 0x5cc, 0xc05u}) {
+        code[i] ^= 1;
+        require(!find());
+        code[i] ^= 1;
+    }
+    memory.ranges[0].access = Read;
+    require(!find());
+    memory.ranges[0].access = Read | Execute;
+    memory.ranges[0].end = base + 0xc06;
+    require(!find());
+    memory.ranges[0].end = base - 2 + sizeof storage;
+
+    // A second site that calls the same functions is ambiguous.
+    std::memcpy(code + 0x1000, code, 0xd00);
+    put<uint16_t>(code + 0x1000 + 12, 0xf7ff);
+    put<uint16_t>(code + 0x1000 + 24, 0xf7ff);
+    require(callsSymbol(memory, base + 0x1000 + 12, parser));
+    require(callsSymbol(memory, base + 0x1000 + 24, starts));
+    require(!find());
+    code[0x1000] ^= 1;
+    require(find());
+
+    // Relinking can move the two functions and the string independently.
+    std::memcpy(code + 0xc40, "image/", 7);
+    put<int32_t>(code + 28 + 0xb62, 0xc40 - 26);
+    put<uint16_t>(code + 14, 0xf824);
+    put<uint16_t>(code + 26, 0xf828);
+    require(svgImageCaller(memory, parser + 8, starts + 16) == caller);
+    require(!find());
+
+    const QByteArray svg("image/svg+xml");
+    require(useWebKitSvg(caller, caller, svg, "image/"));
+    require(!useWebKitSvg(caller, 0, svg, "image/"));
+    require(!useWebKitSvg(caller + 4, caller, svg, "image/"));
+    require(!useWebKitSvg(caller, caller, svg, "image"));
+    require(!useWebKitSvg(caller, caller, svg, nullptr));
+    for (const char *other : {"image/png", "image/jpeg", "image/gif", "image/svg", "image/svg+xmlx",
+                              "image/svg+xml;charset=utf-8", "image/x-kobo", "application/xhtml+xml"})
+        require(!useWebKitSvg(caller, caller, other, "image/"));
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     tapTimers();
+    svgImages();
 #ifdef __linux__
     splitDynamicTable();
 #endif

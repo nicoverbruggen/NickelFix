@@ -51,6 +51,10 @@ def check(package, qt, readelf):
         raise ValueError('EPUB cover selection must default to enabled')
     if qt == 5 and not all(key in data for key in (b'\nnf_sync_prices:1\n', b'\nnf_tap_idle:1\n')):
         raise ValueError('Qt5 must enable wishlist cleanup suppression and the on-demand tap timer by default')
+    if qt == 5 and b'\nntf_svg_images:1\n' not in data:
+        raise ValueError('Qt5 must enable linked SVG rendering by default')
+    if qt == 6 and b'ntf_svg_images' in data:
+        raise ValueError('Qt5 SVG option found in Qt6 package')
     if qt == 5 and b'\nnf_book_grid:1\n' not in data:
         raise ValueError('Qt5 must enable My Books grid setup by default')
     if qt == 6 and any(symbol in data for symbol in patch_symbols + (b'_ntf_',)):

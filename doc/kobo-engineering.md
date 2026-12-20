@@ -1,6 +1,6 @@
 # Engineering guide for Rakuten Kobo
 
-NickelFix documents and corrects bugs and performance problems in stock Nickel. This guide covers the whole project, including the reader fixes inherited from NickelTypeFix. It separates the mod's workarounds from the changes Kobo could make with source access.
+NickelFix documents and corrects bugs and performance problems in stock Nickel. This guide separates the mod's workarounds from the changes Kobo could make with source access.
 
 ## A note from the author: please use this work!
 
@@ -16,7 +16,7 @@ The Qt6 issues come first to make them easier to consider for current firmware w
 | --- | --- | --- |
 | [Qt6](#qt6) | Reader weight and font previews; EPUB cover regeneration; loss of offline covers after metadata changes | `src/nickel-qt6/reader`, `src/common/covers` |
 | [Qt5](#construct-my-books-tiles-in-the-grid) | Repeated styling during My Books grid setup | `src/nickel-qt5/library` |
-| [Qt5](#qt5) | Wishlist cleanup requests; idle tap timers; Wi-Fi idle timeout; KEPUB typography and chapter loading; sideloaded EPUB covers; cover identity changes | `src/nickel-qt5/sync`, `input`, `connectivity`, `kepub-reader`, `covers`, and `src/common/covers` |
+| [Qt5](#qt5) | Wishlist cleanup requests; idle tap timers; Wi-Fi idle timeout; KEPUB typography, SVG images and chapter loading; sideloaded EPUB covers; cover identity changes | `src/nickel-qt5/sync`, `input`, `connectivity`, `kepub-reader`, `covers`, and `src/common/covers` |
 
 The intended scope is Nickel-based Kobo and Tolino devices. Shared branding or hardware does not prove that a particular fix applies. Package installation, native symbols, drawing paths and account services need checks on the relevant firmware. Android-based Tolino software is outside the scope of these Nickel hooks. See the [Tolino compatibility notes](../README.md#tolino-compatibility) for package selection.
 
@@ -210,9 +210,9 @@ Evaluate each radio's idle state using that radio's actual power and activity st
 
 Kobo 6.0.279225 has separate Wi-Fi and Bluetooth watchdogs. NickelFix6 leaves them unchanged. Validate actual radio shutdown timing and power use on hardware, including sleep/wake, reconnection and active sync. Predicate tests alone do not establish battery savings.
 
-### KEPUB reader fixes inherited from NickelTypeFix
+### KEPUB reader fixes
 
-These fixes target the Qt5 WebKit and font stack. They are not installed in NickelFix6. Some Qt text hooks also affect Nickel UI text, so acceptance must extend beyond book pages. The [detailed renderer analysis](kepub-reader.md) contains interception points and limitations; the [fixture guide](reader-fixtures.md) and [KEPUB typography comparisons](comparisons.md) provide examples.
+These fixes target the Qt5 WebKit and font stack. They are not installed in NickelFix6. Some Qt text hooks also affect Nickel UI text, so acceptance must extend beyond book pages. The [detailed renderer analysis](kepub-reader.md) contains interception points and limitations; the [fixture guide](reader-fixtures.md) and [KEPUB reader comparisons](comparisons.md) provide examples.
 
 On Kobo 4.21.15015 and 4.46.23836, the reader can move a centered ornament to the left margin and increase the gap below an inline initial. The [comparison fixtures](reader-fixtures.md#screenshots) also illustrate hinting, vertical text, sentence spacing, tracking, font loading, capital spacing, clipping and small caps on 4.46.23836. Each issue has its own firmware scope. The package minimum does not establish when a defect first appeared.
 
@@ -307,6 +307,10 @@ With source access, pass the OpenType `smcp` feature directly to HarfBuzz when a
 On Kobo 4.46.23836, `EpubNetworkReply` can insert fixed pauses between chunks of a local chapter. During a tracked load, the mod changes only the matching 100 ms timer to a zero-delay queued callback. Chunk contents, order, asynchronous delivery and receiver lifetime remain native.
 
 With source access, deliver local data when the consumer is ready without a fixed inter-chunk delay. Keep event-loop yielding, cancellation and backpressure. Test callback order and receiver destruction; do not replace queued delivery with recursive synchronous calls.
+
+#### Linked SVG images
+
+`EpubNetworkReply` can lose detail when it routes linked SVGs through `image/x-kobo`. For `image/svg+xml`, skip the Kobo image handle and pass the original bytes and media type to WebKit.
 
 ### Sideloaded EPUB covers
 

@@ -52,6 +52,10 @@ The ARM guard tests read the ELF dynamic table across adjacent mappings with dif
 
 Test the split Wi-Fi predicate and the inline battery callback separately. In both cases, keep Bluetooth off and wait for Nickel’s own shutdown request. Repeat with Bluetooth powered and with its state unavailable.
 
+## Linked SVG images
+
+Open the [compass fixture](reader-fixtures.md#linked-svg-images) with `ntf_svg_images:0`, then restart with `ntf_svg_images:1`. The first compass should sharpen to match the next two. The data URL, inline SVG and striped PNG should stay unchanged.
+
 ## Wishlist sync
 
 Compare the same populated wishlist with `nf_sync_prices:0` and `nf_sync_prices:1`. Restart Nickel between runs. Check the startup log for `wishlist cleanup price suppression enabled` in the enabled run. Keep My Wishlist closed and leave the server wishlist unchanged.

@@ -27,7 +27,7 @@ NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModMa
 
 ### NickelFix4: KEPUB reader flags
 
-These fixes come from [NickelTypeFix v1.0](https://github.com/nicoverbruggen/NickelTypeFix/releases/tag/v1.0) and include its [subsequent EPUB timer correction](https://github.com/nicoverbruggen/NickelTypeFix/commit/3f62502000ed4b2e062c6e2bcfeeb3bbea76b722). Append `:0` to any flag below to disable that fix individually. See the [KEPUB reader documentation](kepub-reader.md) for causes and implementation, and [KEPUB typography comparisons](comparisons.md) for before/after captures.
+Append `:0` to any flag below to disable that fix individually. See the [KEPUB reader documentation](kepub-reader.md) for causes and implementation, and [KEPUB reader comparisons](comparisons.md) for before/after captures.
 
 | Fix | What it corrects | Flag |
 | --- | --- | --- |
@@ -46,6 +46,7 @@ These fixes come from [NickelTypeFix v1.0](https://github.com/nicoverbruggen/Nic
 | Mid-parse layout | Skips intermediate chapter layout that WebKit discards before the finished chapter is displayed. | `ntf_skip_parse_layout` |
 | Real small caps | Uses the font's existing small-cap glyphs instead of shrinking ordinary capitals. Fonts without small caps retain stock behavior. | `ntf_smallcaps` |
 | EPUB chunk delivery | Removes the fixed pause between local chapter chunks while keeping delivery asynchronous. | `ntf_fast_epub_delivery` |
+| Linked SVG images | Keeps linked `image/svg+xml` images sharp when enlarged. | `ntf_svg_images` |
 
 The shaping change applies throughout Nickel and can alter glyphs, spacing and line breaks. Vertical text, justification and real small caps depend on WebKit's complex text path; see [Enabling `optimizeLegibility`](#enabling-optimizelegibility) below.
 

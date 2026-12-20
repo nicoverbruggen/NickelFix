@@ -1,10 +1,10 @@
-# KEPUB typography comparisons
+# KEPUB reader comparisons
 
-These examples from NickelTypeFix illustrate the Qt5 KEPUB renderer fixes in NickelFix4. The fix numbers match the [KEPUB reader documentation](kepub-reader.md). Roman text uses Libron, with PT Serif for capital spacing and Source Serif 4 for font loading. Japanese uses Kobo Tsukushi Mincho. See the [fixture guide](reader-fixtures.md) to reproduce the comparisons.
+The fix numbers match the [KEPUB reader documentation](kepub-reader.md). Roman text uses Libron, with PT Serif for capital spacing and Source Serif 4 for font loading. Japanese uses Kobo Tsukushi Mincho. See the [fixture guide](reader-fixtures.md) to reproduce the comparisons.
 
 The excerpts come from Lewis Carroll's *Alice's Adventures in Wonderland* and Natsume Sōseki's *I Am a Cat* (吾輩は猫である). Read the [Japanese original at Aozora Bunko](https://www.aozora.gr.jp/cards/000148/files/789_14547.html), or see [Nick Bradley's 2025 English translation, Volume One](https://www.penguin.co.nz/books/i-am-a-cat-9781784879792).
 
-The middle image shows changed ink: red marks its original position, green marks its fixed position, and white is unchanged. Each pair uses the same crop.
+In the typography comparisons, the middle image shows the original ink in red and the new ink in green. White areas did not change. Each pair uses the same crop.
 
 ## Fix #1: Glyph hinting
 
@@ -67,3 +67,11 @@ At line spacing 0.80, the original page ends with a strip of the next line. The 
 | original | diff | fixed |
 |---|---|---|
 | <img src="images/screenshots/smallcaps-broken.png" alt="small caps original" width="250"> | <img src="images/highlight/smallcaps-diff.png" alt="small caps diff" width="250"> | <img src="images/screenshots/smallcaps-correct.png" alt="small caps fixed" width="250"> |
+
+## Fix #16: Linked SVG images
+
+Compare the tick marks and parallel lines in the [compass fixture](reader-fixtures.md#linked-svg-images).
+
+| Before | After |
+|---|---|
+| <img src="images/screenshots/kepub-svg-before.png" alt="Blurry compass rose with gray bars on either side" width="375"> | <img src="images/screenshots/kepub-svg-after.png" alt="Sharp compass rose with distinct tick marks and three fine lines on either side" width="375"> |
