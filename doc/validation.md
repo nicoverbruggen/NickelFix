@@ -75,6 +75,13 @@ The offscreen `book_grid` test checks the parent selection with a grid, a list, 
 4. To profile construction, time `GridLibraryView`, its `DragonLibraryView` base, the navigation tabs, each `GridViewItemWidget` and each layout insertion separately. Count `QEvent::StyleChange` during insertion. Compare with Kobo 6.1.286258 before considering a Qt6 change. Constructor times include child construction.
 5. For timing, remove instrumentation and switch off verbose logging. Alternate the grid setting between fresh starts and restore the same library and thumbnails each time. Time the tap through the first full grid refresh. Record the last cover update separately. On a reader, measure from touch release and exclude the tab highlight. Framebuffer changes can precede the visible e-ink refresh.
 
+## Books menu and text size
+
+1. Open **My Books → Books → ⋯** in cover and list view. Compare **Rescan books** and **Clear EPUB thumbnail cache** with **Manage books**. Each action should appear once and use a `MenuTextItem` with a `RegularElidableLabel`. Check the typeface, text size, left inset, row height and separators. The menu must fit on screen.
+2. On Kobo 4.x, turn on **Beta Features → Large Print Mode** and move **Font Scale** to its maximum. On Kobo 6.x, select the largest **Settings → Accessibility → Display & text size** value. Reopen the menu without restarting Nickel. Repeat at the default size and after a restart. Check a small screen and both orientations on a reader that rotates.
+3. Tap each action and check that the menu closes. Verify the import and cache behavior below. Check that the warning, Cancel, Clear, result and OK all fit. Dismiss and reopen the menu several times. Check that a single tap still starts only one operation.
+4. In disposable builds, omit each menu factory symbol in turn. Expect only stock actions. Omit a confirmation dialog symbol and expect Rescan books to remain available. Check that automatic cover selection still works in each case.
+
 ## Sideloaded EPUB covers
 
 Use an ordinary EPUB with a distinctive JPEG marked `cover-image`, a matching legacy cover ID and a visibly different first spine page. Use a fresh filename for each import. Keep a KEPUB as a control.
