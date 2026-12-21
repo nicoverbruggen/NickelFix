@@ -3,6 +3,9 @@
 #include <QApplication>
 #include <QDialog>
 #include <QEvent>
+#include <QElapsedTimer>
+#include <QProgressBar>
+#include <QTimer>
 #include <QMenu>
 #include <QPointer>
 #include <QScrollBar>
@@ -26,6 +29,8 @@ using AddAction = QWidgetAction *(*)(QObject *, QMenu *, QWidget *, const char *
 struct DialogApi {
     using SetText = void (*)(QDialog *, const QString &);
     using Create = QDialog *(*)();
+    using AddWidget = void (*)(QDialog *, QWidget *);
+    const AddWidget addWidget = resolve<AddWidget>("_ZN18ConfirmationDialog9addWidgetEP7QWidget");
     using ShowReject = void (*)(QDialog *, bool);
     const Create getOKDialog = resolve<Create>("_ZN25ConfirmationDialogFactory11getOKDialogEv");
     const SetText title = resolve<SetText>("_ZN18ConfirmationDialog8setTitleERK7QString");
@@ -34,7 +39,7 @@ struct DialogApi {
     const SetText reject = resolve<SetText>("_ZN18ConfirmationDialog19setRejectButtonTextERK7QString");
     const ShowReject showReject = resolve<ShowReject>("_ZN18ConfirmationDialog22setRejectButtonVisibleEb");
 
-    bool available() const { return getOKDialog && title && text && accept && reject && showReject; }
+    bool available() const { return addWidget && getOKDialog && title && text && accept && reject && showReject; }
 
     QDialog *create() const
     {
@@ -55,7 +60,8 @@ bool readBookIds(const QString &connection, nfx::BookIds &books)
     QSqlQuery query(db);
     query.setForwardOnly(true);
     if (!query.exec(QStringLiteral("SELECT ImageID, ContentID FROM content WHERE BookID IS NULL "
-                                   "AND ImageID GLOB 'file____mnt_onboard_*_[eE][pP][uU][bB]'"))) return false;
+                                   "AND ImageID GLOB 'file____mnt_onboard_*_[eE][pP][uU][bB]' "
+                                   "AND lower(ImageID) NOT GLOB '*_kepub_epub'"))) return false;
     while (query.next()) {
         const QByteArray id = query.value(0).toString().toUtf8();
         // A shared cache entry has no single owner. Leave it alone.
@@ -64,22 +70,47 @@ bool readBookIds(const QString &connection, nfx::BookIds &books)
     return !query.lastError().isValid();
 }
 
-class ClearJob : public QThread {
+class CoverJob : public QThread {
 public:
-    nfx::ClearResult result;
+    std::atomic<bool> cancelled{false};
+    std::atomic<int> total{0}, done{0};
+    int updated = 0, skipped = 0, failed = 0;
+    bool stopped = false;
+
     void run() override
     {
-        const QString connection = QStringLiteral("nickelfix-epub-covers");
-        nfx::BookIds books;
-        const bool ok = readBookIds(connection, books);
-        // Release the read transaction before opening any EPUBs.
-        QSqlDatabase::removeDatabase(connection);
-        if (!ok) {
-            ++result.failed;
-            return;
+        try {
+            const QString connection = QStringLiteral("nickelfix-epub-covers");
+            nfx::BookIds books;
+            const bool ok = readBookIds(connection, books);
+            // Release the read transaction before opening any EPUBs.
+            QSqlDatabase::removeDatabase(connection);
+            if (!ok) {
+                stopped = true;
+                return;
+            }
+            total = books.size();
+            for (auto it = books.cbegin(); it != books.cend() && !cancelled; ++it) {
+                const auto cover = nfx::eligibleEpub(it.key(), it.value()) ? nfx::epubCover(it.value()) : QImage();
+                if (cancelled) return;
+                if (cover.isNull()) ++skipped;
+                else if (nfx::generateCover(it.value(), it.key(), cover, cancelled)) ++updated;
+                else ++failed;
+                ++done;
+            }
+        } catch (...) {
+            stopped = true;
         }
-        result = nfx::clearEpubThumbnails(QStringLiteral("/mnt/onboard/.kobo-images"), books,
-            [](const QString &bookId) { return !nfx::epubCover(bookId).isNull(); });
+    }
+
+    QString report() const
+    {
+        QString text = stopped ? QStringLiteral("Could not finish reading the library. ") : QString();
+        text += updated == 1 ? QStringLiteral("Regenerated 1 cover.")
+                             : QStringLiteral("Regenerated %1 covers.").arg(updated);
+        if (skipped) text += QStringLiteral(" Skipped %1.").arg(skipped);
+        if (failed) text += QStringLiteral(" Could not save %1.").arg(failed);
+        return text;
     }
 };
 
@@ -94,27 +125,34 @@ QScrollBar *pageBar(QWidget *library)
 bool refreshBooks(QWidget *library, QDialog *dialog)
 {
     if (!nfx::purgeMemoryImages() || !library || !library->isVisible()) return false;
-    // Reselect the current layout. A repaint or a request for the same page
-    // reuses the existing cover widgets without asking for the images again.
-    const char *signal = library->inherits("DragonListLibraryView") ? "listView" : "coverView";
-    if (!QMetaObject::invokeMethod(library, signal, Qt::QueuedConnection)) return false;
+    if (!dialog) {
+        // Cancel returns control immediately. Replacing the layout now would
+        // take the reader back to page one after they resumed browsing.
+        for (auto *tile : library->findChildren<QWidget *>())
+            if (tile->inherits("BookCoverView")) nfx::refreshCover(tile);
+    } else {
+        // Reselect the current layout. A repaint or a request for the same page
+        // reuses the existing cover widgets without asking for the images again.
+        const char *signal = library->inherits("DragonListLibraryView") ? "listView" : "coverView";
+        if (!QMetaObject::invokeMethod(library, signal, Qt::QueuedConnection)) return false;
 
-    // Nickel replaces the view and starts at page one. Look up the new view
-    // when the result dialog closes, once the library has its page count.
-    auto *bar = pageBar(library);
-    if (bar && bar->isVisible() && bar->value() > 1) {
-        const int page = bar->value();
-        const QByteArray type = library->metaObject()->className();
-        auto *window = library->window();
-        QObject::connect(dialog, &QDialog::finished, window, [window, type, page] {
-            for (auto *view : window->findChildren<QWidget *>("DragonLibraryView")) {
-                if (!view->isVisible() || type != view->metaObject()->className()) continue;
-                auto *current = pageBar(view);
-                if (current && current->maximum() >= page && current->value() != page)
-                    QMetaObject::invokeMethod(view, "goToPage", Qt::QueuedConnection, Q_ARG(int, page));
-                break;
-            }
-        });
+        // Nickel replaces the view and starts at page one. Look up the new view
+        // when the result dialog closes, once the library has its page count.
+        auto *bar = pageBar(library);
+        if (bar && bar->isVisible() && bar->value() > 1) {
+            const int page = bar->value();
+            const QByteArray type = library->metaObject()->className();
+            auto *window = library->window();
+            QObject::connect(dialog, &QDialog::finished, window, [window, type, page] {
+                for (auto *view : window->findChildren<QWidget *>("DragonLibraryView")) {
+                    if (!view->isVisible() || type != view->metaObject()->className()) continue;
+                    auto *current = pageBar(view);
+                    if (current && current->maximum() >= page && current->value() != page)
+                        QMetaObject::invokeMethod(view, "goToPage", Qt::QueuedConnection, Q_ARG(int, page));
+                    break;
+                }
+            });
+        }
     }
     // Home keeps its current reads alive while My Books is open. Purging
     // the shared cache leaves a separate decoded image in each tile.
@@ -123,52 +161,94 @@ bool refreshBooks(QWidget *library, QDialog *dialog)
     if (!home->inherits("HomePageView")) return false;
     bool refreshed = true;
     for (auto *tile : home->findChildren<QWidget *>()) {
-        if (tile->inherits("BookCoverView") && !nfx::refreshHomeCover(tile)) refreshed = false;
+        if (tile->inherits("BookCoverView") && !nfx::refreshCover(tile)) refreshed = false;
     }
     return refreshed;
 }
 
+QPointer<CoverJob> active;
+
+void startGeneration(QPointer<QWidget> library, const DialogApi &api)
+{
+    if (active || !library) return;
+    QPointer<QDialog> progress = api.create();
+    if (!progress) return;
+    api.title(progress, QStringLiteral("Generating covers…"));
+    api.text(progress, QStringLiteral("Reading your library…"));
+    api.accept(progress, QStringLiteral("Cancel"));
+    auto *bar = new QProgressBar(progress);
+    bar->setTextVisible(false);
+    bar->setRange(0, 1);
+    bar->setValue(0);
+    bar->setFixedHeight(progress->fontMetrics().height());
+    bar->setStyleSheet(QStringLiteral("QProgressBar { border: 2px solid black; background: white; }"
+                                      "QProgressBar::chunk { background: black; }"));
+    api.addWidget(progress, bar);
+
+    auto *job = new CoverJob;
+    active = job;
+    auto *timer = new QTimer(progress);
+    auto cancel = [job] { job->cancelled = true; };
+    QObject::connect(progress, &QDialog::finished, job, cancel);
+    QObject::connect(progress, &QObject::destroyed, job, cancel);
+
+    // Poll on the UI thread to bound e-ink updates. A stalled native call
+    // must not hold the dialog open or permit a second concurrent writer.
+    QElapsedTimer lastChange;
+    lastChange.start();
+    QObject::connect(timer, &QTimer::timeout, job, [=]() mutable {
+        const int total = job->total.load();
+        const int done = job->done.load();
+        if (total && (bar->maximum() != total || bar->value() != done)) {
+            bar->setRange(0, total);
+            bar->setValue(done);
+            api.text(progress, QStringLiteral("%1 of %2 EPUBs").arg(done).arg(total));
+            lastChange.restart();
+        } else if (lastChange.elapsed() >= 60000) {
+            cancel();
+            timer->stop();
+            bar->hide();
+            api.title(progress, QStringLiteral("Cover generation stopped"));
+            api.text(progress, QStringLiteral("No progress for a minute. You can keep using your reader."));
+            api.accept(progress, QStringLiteral("OK"));
+        }
+    });
+    QObject::connect(job, &QThread::finished, qApp, [=] {
+        const bool showReport = progress && !job->cancelled;
+        const bool refreshed = !(job->updated || job->failed) || refreshBooks(library, showReport ? progress.data() : nullptr);
+        if (!showReport) return;
+        timer->stop();
+        bar->hide();
+        api.title(progress, QStringLiteral("EPUB covers"));
+        QString report = job->report();
+        if (!refreshed) report += QStringLiteral(" Restart Nickel to refresh covers.");
+        api.text(progress, report);
+        api.accept(progress, QStringLiteral("OK"));
+    });
+    QObject::connect(job, &QThread::finished, job, &QObject::deleteLater);
+    progress->open();
+    timer->start(500);
+    job->start(QThread::LowPriority);
+}
+
 void confirm(QPointer<QWidget> library, const DialogApi &api)
 {
-    static QPointer<ClearJob> active;
-    if (active || !library) return;
+    if (!library) return;
     auto *dialog = api.create();
     if (!dialog) return;
-    api.title(dialog, QStringLiteral("Clear EPUB thumbnails?"));
-    api.text(dialog, QStringLiteral("NickelFix clears only sideloaded EPUB thumbnails on internal storage. It skips books without a readable cover. "
-                                    "Artwork saved only in the cache will be lost."));
+    if (active) {
+        api.title(dialog, QStringLiteral("EPUB covers"));
+        api.text(dialog, QStringLiteral("The previous pass is still stopping. Please try again later."));
+        dialog->open();
+        return;
+    }
+    api.title(dialog, QStringLiteral("Regenerate EPUB covers?"));
+    api.text(dialog, QStringLiteral("This replaces cached artwork for sideloaded EPUBs on internal storage. "
+                                    "It can take a while. You can’t use your reader until it finishes or you cancel."));
     api.reject(dialog, QStringLiteral("Cancel"));
     api.showReject(dialog, true);
-    api.accept(dialog, QStringLiteral("Clear"));
-    QObject::connect(dialog, &QDialog::accepted, library, [=] {
-        if (active) return;
-        auto *progress = api.create();
-        if (!progress) return;
-        api.title(progress, QStringLiteral("Checking EPUB covers…"));
-        api.text(progress, QStringLiteral("Large libraries may take a while. Nickel will rebuild covers as you browse."));
-        progress->setEnabled(false);
-        progress->open();
-        auto *job = new ClearJob;
-        active = job;
-        QObject::connect(job, &QThread::finished, progress, [=] {
-            api.title(progress, QStringLiteral("EPUB thumbnail cache"));
-            const auto result = job->result;
-            QString report = result.removed == 1 ? QStringLiteral("Removed 1 cached image.")
-                                                 : QStringLiteral("Removed %1 cached images.").arg(result.removed);
-            if (result.skipped) report += result.skipped == 1 ? QStringLiteral(" Skipped 1 book.")
-                                                              : QStringLiteral(" Skipped %1 books.").arg(result.skipped);
-            if (result.failed) report += QStringLiteral(" Some files could not be cleared.");
-            if (result.removed) {
-                report += refreshBooks(library, progress)
-                    ? QStringLiteral(" Covers will refresh as you browse.")
-                    : QStringLiteral(" Restart Nickel to refresh covers.");
-            }
-            api.text(progress, report);
-            progress->setEnabled(true);
-        });
-        QObject::connect(job, &QThread::finished, job, &QObject::deleteLater);
-        job->start(QThread::LowPriority);
-    });
+    api.accept(dialog, QStringLiteral("Generate"));
+    QObject::connect(dialog, &QDialog::accepted, library, [=] { startGeneration(library, api); });
     dialog->open();
 }
 
@@ -199,7 +279,7 @@ public:
         }
         if (!controller || !controller->inherits("AbstractNickelMenuController")) return false;
         for (auto *action : menu->actions())
-            if (action->objectName() == "nfxClearEpub" || action->objectName() == "nfxRescan") return false;
+            if (action->objectName() == "nfxRegenerateEpub" || action->objectName() == "nfxRescan") return false;
 
         // Use the same row and gesture delegate as LibraryViewMenuController::loadView.
         // Leave the slot empty and connect the returned action to our handler.
@@ -220,8 +300,8 @@ public:
             if (scan) connect(scan, SIGNAL(triggered(bool)), manager, SLOT(sync()), Qt::QueuedConnection);
         }
         if (covers && dialogs.available()) {
-            auto *clear = addItem(QStringLiteral("nfxClearEpub"), QStringLiteral("Clear EPUB thumbnail cache"));
-            if (clear) connect(clear, &QAction::triggered, library, [=] {
+            auto *generate = addItem(QStringLiteral("nfxRegenerateEpub"), QStringLiteral("Regenerate EPUB covers"));
+            if (generate) connect(generate, &QAction::triggered, library, [=] {
                 confirm(library, dialogs);
             }, Qt::QueuedConnection);
         }

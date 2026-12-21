@@ -10,6 +10,34 @@ using nfx::LiteralTarget;
 using Kind = LiteralTarget::Kind;
 template<typename T, size_t N> constexpr size_t count(const T (&)[N]) { return N; }
 
+static constexpr CodeReference setterCalls[] = {
+    {26, "_ZNK8QVariant11toByteArrayEv"},
+    {118, "_ZN10QArrayData10deallocateEPS_ii"},
+    {124, "__stack_chk_fail"},
+    {130, "_ZN17QArrayDataPointerIcED1Ev"},
+    {134, "__cxa_end_cleanup"},
+};
+static constexpr CodeReference setterData[] = {
+    {144, "__stack_chk_guard"},
+};
+static constexpr LiteralTarget setterTargets[] = {
+    {148, 98, Kind::Got},
+};
+static constexpr CoverSignature setId = {
+    "_ZN7Content5setIdERK8QVariant",
+    {152, 140, 12, "3beb4db3b4578b3b8a8b8856dd9532641ff9139fbe35c929d89228f52012654c",
+     setterCalls, count(setterCalls), setterData, count(setterData),
+     setterTargets, count(setterTargets)},
+    nullptr, nullptr
+};
+static constexpr CoverSignature setImageId = {
+    "_ZN7Content10setImageIdERK8QVariant",
+    {152, 140, 12, "650b34df68a96e3ce0473e9b73cb70d1e11a50fd2d9b873d3f510551d39ff660",
+     setterCalls, count(setterCalls), setterData, count(setterData),
+     setterTargets, count(setterTargets)},
+    nullptr, nullptr
+};
+
 static constexpr CodeReference pathCalls[] = {
     {38, "_ZNK7Content10getImageIdEv"},
     {44, "_ZNK7Content10isExternalEv"},

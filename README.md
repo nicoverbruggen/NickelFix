@@ -40,11 +40,11 @@ Create `.adds/nickel-fix/uninstall-now`, or delete `.adds/nickel-fix/uninstall`,
 
 Nickel sometimes uses the first page of an EPUB as its cover, giving you a plain title page or a small image surrounded by white space. On compatible firmware, NickelFix reads the cover image embedded in the EPUB instead, supporting both modern EPUB 3 and older cover metadata (see [details and limits](doc/configuration.md#sideloaded-epub-covers)).
 
-New books use the cover automatically. To refresh existing sideloaded EPUBs on internal storage, open **My Books → Books → ⋯ → Clear EPUB thumbnail cache**. Your books, KEPUBs, purchases and library loans stay untouched.
+New books use the cover automatically. To refresh existing sideloaded EPUBs on internal storage, open **My Books → Books → ⋯ → Regenerate EPUB covers**. This can take a while. You can use the reader again when the progress dialog closes. Cancel stops the pass and keeps completed covers. Your books, KEPUBs, purchases and library loans stay untouched.
 
 ##### Standard Ebooks on Kobo OS 4
 
-Both screenshots show the same eight EPUBs from [Standard Ebooks](https://standardebooks.org/) on a Clara BW. Stock Nickel shows their title pages. After clearing the thumbnail cache with NickelFix4, My Books shows the cover art embedded in each EPUB.
+Both screenshots show the same eight EPUBs from [Standard Ebooks](https://standardebooks.org/) on a Clara BW. Stock Nickel shows their title pages. After regenerating covers with NickelFix4, My Books shows the cover art embedded in each EPUB.
 
 | Before | After |
 |---|---|
@@ -100,7 +100,7 @@ See the [configuration and fix reference](doc/configuration.md) for every flag, 
 
 ## Compatibility
 
-Packages target firmware generations, not device models. At startup, NickelFix checks the parts of Nickel that each fix uses. If a check fails, the fixes that need that part stay off. For example, a change to the EPUB cover worker can hide the cache action while leaving Rescan books available. Check `.adds/nickel-fix/nickel-fix.log` after firmware updates.
+Packages target firmware generations, not device models. At startup, NickelFix checks the parts of Nickel that each fix uses. If a check fails, the fixes that need that part stay off. For example, a change to the EPUB cover worker can hide Regenerate EPUB covers while leaving Rescan books available. Check `.adds/nickel-fix/nickel-fix.log` after firmware updates.
 
 On Kobo 4.21, NickelFix4 keeps the stock text shaper and skips real small caps, wishlist sync, Wi-Fi idle and library covers.
 

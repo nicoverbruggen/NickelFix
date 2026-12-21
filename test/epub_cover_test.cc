@@ -29,7 +29,7 @@ static void checkIndex()
     CHECK(!accepts(QByteArray(4194337, 'x') + QByteArray(end).replace(12, 4, QByteArray::fromHex("01004000"))));
 }
 
-static void clearCache()
+static void regenerateCache()
 {
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
@@ -56,40 +56,66 @@ static void clearCache()
         leaf + "file____mnt_onboard_Sample_pdf - N3_FULL.parsed",
         leaf + "store - N3_LIBRARY_FULL.parsed", leaf + image + ".bak"
     };
-    const QStringList remove = {
+    const QStringList targets = {
         leaf + image, leaf + "file____mnt_onboard_Sample_epub - N3_LIBRARY_FULL.parsed",
         leaf + "file____mnt_onboard_Sample_epub - N3_LIBRARY_GRID.parsed"
     };
-    for (const auto &path : keep + remove) create(path);
+    for (const auto &path : keep + targets) create(path);
+    const auto contents = [](const QString &path) {
+        QFile file(path);
+        CHECK(file.open(QIODevice::ReadOnly));
+        return file.readAll();
+    };
+    const nfx::ThumbnailSet target{"file____mnt_onboard_Sample_epub", targets.first()};
+    const QString book = "file:///mnt/onboard/Sample.epub";
+    CHECK(nfx::eligibleEpub(target.id, book));
+    CHECK(!nfx::eligibleEpub(target.id, QString()));
+    CHECK(!nfx::eligibleEpub(target.id, "file:///mnt/onboard/Wrong.kepub.epub"));
+    CHECK(!nfx::eligibleEpub("file____mnt_onboard_Book_KEPUB_epub", book));
+    CHECK(!nfx::eligibleEpub("file____mnt_onboard_/../Sample_epub", book));
+    CHECK(!nfx::eligibleEpub("file____mnt_sd_Sample_epub", book));
+
+    const QString temp = cache + "/1/2/";
+    const nfx::ThumbnailSet staging{"temp", temp + "temp - N3_FULL.parsed"};
+    const QByteArray complete("\xff\xd8" "data" "\xff\xd9");
+    const auto generate = [&] {
+        for (auto path : targets) {
+            QFile file(path.replace(leaf + target.id, temp + "temp"));
+            CHECK(file.open(QIODevice::WriteOnly));
+            CHECK(file.write(complete) == complete.size());
+        }
+        return true;
+    };
+    // A partial write or cancellation must leave all old sizes in place.
+    CHECK(!nfx::replaceThumbnails(cache, target, staging, [&] {
+        generate();
+        create(staging.fullPath);
+        return true;
+    }));
+    CHECK(!nfx::replaceThumbnails(cache, target, staging, [&] { generate(); return false; }));
+    CHECK(!QDir(temp).exists());
+    for (const auto &path : targets) CHECK(contents(path) == "test");
+    CHECK(QFile::remove(targets.last()));
+    CHECK(nfx::replaceThumbnails(cache, target, staging, generate));
+    for (const auto &path : targets) CHECK(contents(path) == complete);
+    CHECK(!QDir(temp).exists());
+
+    const auto unexpected = [] { CHECK(false); return false; };
     CHECK(QFile::link(root.filePath("outside"), cache + "/0/1"));
-    const QString link = leaf + "file____mnt_onboard_link_epub - N3_FULL.parsed";
-    CHECK(QFile::link(outside, link));
-    const nfx::BookIds books{
-        {"file____mnt_onboard_Sample_epub", "file:///mnt/onboard/Sample.epub"},
-        {"file____mnt_onboard_Broken_epub", "file:///mnt/onboard/Broken.epub"},
-        {"file____mnt_onboard_Shared_epub", QString()},
-        {"file____mnt_onboard_Wrong_epub", "file:///mnt/onboard/Wrong.kepub.epub"},
-        {"file____mnt_onboard_link_epub", "file:///mnt/onboard/Sample.epub"}
-    };
-    static int checks = 0;
-    const auto decode = [](const QString &id) {
-        ++checks;
-        return id == "file:///mnt/onboard/Sample.epub";
-    };
-    auto result = nfx::clearEpubThumbnails(cache, books, decode);
-    CHECK(result.removed == 3 && !result.failed && result.skipped == 3);
-    CHECK(checks == 2);
-    for (const auto &path : keep) CHECK(QFile::exists(path));
-    for (const auto &path : remove) CHECK(!QFile::exists(path));
-    CHECK(QFileInfo(link).isSymLink());
-    result = nfx::clearEpubThumbnails(cache, books, decode);
-    CHECK(!result.removed && !result.failed);
+    CHECK(!nfx::replaceThumbnails(cache, {target.id, cache + "/0/1/" + image}, staging, unexpected));
+    CHECK(!nfx::replaceThumbnails(cache, {target.id, cache + "/0/../" + image}, staging, unexpected));
+    CHECK(!nfx::replaceThumbnails(cache, {target.id, outside}, staging, unexpected));
+    CHECK(QFile::remove(targets.first()));
+    CHECK(QFile::link(outside, targets.first()));
+    CHECK(!nfx::replaceThumbnails(cache, target, staging, unexpected));
+    CHECK(QFileInfo(targets.first()).isSymLink());
+    for (const auto &path : keep) CHECK(contents(path) == "test");
 }
 
 int main()
 {
     checkIndex();
-    clearCache();
+    regenerateCache();
     CHECK(nfx::isSideloadedEpub("file:///mnt/onboard/Books/Sample.EPUB"));
     CHECK(!nfx::isSideloadedEpub("file:///mnt/onboard/Sample.KEPUB.epub"));
     CHECK(!nfx::isSideloadedEpub("file:///mnt/sd/Sample.epub"));

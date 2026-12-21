@@ -10,6 +10,23 @@ namespace coverCode {
 using nfx::CodeReference;
 template<typename T, size_t N> constexpr size_t count(const T (&)[N]) { return N; }
 
+static constexpr CodeReference setterCalls[] = {
+    {20, "_ZNK8QVariant11toByteArrayEv"},
+    {40, "_ZN10QArrayData10deallocateEPS_jj"},
+};
+static constexpr CoverSignature setId = {
+    "_ZN7Content5setIdERK8QVariant",
+    {80, 0, 0, "cd6d449e4e62df60e60dd0b7b98302112072ca6a32a03598008b1b3169a1f673",
+     setterCalls, count(setterCalls), nullptr, 0},
+    nullptr, nullptr
+};
+static constexpr CoverSignature setImageId = {
+    "_ZN7Content10setImageIdERK8QVariant",
+    {80, 0, 0, "1ba1c655f36f6aa48f1a14ba2b30d4dd1e739238ed004e4592ce3ee2c74e9832",
+     setterCalls, count(setterCalls), nullptr, 0},
+    nullptr, nullptr
+};
+
 static constexpr CodeReference pathCalls[] = {
     {22, "_ZNK7Content10getImageIdEv"},
     {28, "_ZNK7Content10isExternalEv"},
@@ -393,15 +410,39 @@ static constexpr CoverSignature thumbnails = {
      thumbnailCalls, count(thumbnailCalls), nullptr, 0},
     nullptr
 };
+// 4.38.23852 and 4.46.23852 have the same cache code with different PLT
+// and GOT offsets. Verify the destinations as well as the instructions.
+static constexpr CodeReference imageCacheCalls[] = {
+    {14, "_ZN6QMutex4lockEv"},
+    {28, "_ZN6QMutex6unlockEv"},
+    {38, "_Znwj"},
+    {44, "_ZN10ImageCacheC1Ev"},
+    {52, "_ZN6QMutex6unlockEv"},
+    {62, "_ZdlPv"},
+    {66, "__cxa_end_cleanup"},
+};
+static constexpr CodeReference imageCacheData[] = {
+    {76, "_ZN10ImageCache14_instanceMutexE"},
+    {80, "_ZN10ImageCache9_INSTANCEE"},
+};
 static constexpr CoverSignature imageCache = {
     "_ZN10ImageCache14sharedInstanceEv",
-    {84, 0, 0, "f5d81df61a305fcd596d5613e1fe4b3769fb87e1cf1719aeab4ab579aee4f3b5",
-     nullptr, 0, nullptr, 0}, nullptr
+    {84, 72, 12, "a32706d34af3af950caec17449c70b1635d76b1811394118f4ec133defee98a6",
+     imageCacheCalls, count(imageCacheCalls), imageCacheData, count(imageCacheData)}, nullptr
+};
+static constexpr CodeReference purgeCalls[] = {
+    {12, "_ZN14QReadWriteLock12lockForWriteEv"},
+    {60, "_ZN9QHashData11free_helperEPFvPNS_4NodeEE"},
+    {78, "_ZN14QReadWriteLock6unlockEv", nfx::Branch::Tail},
+};
+static constexpr CodeReference purgeData[] = {
+    {120, "_ZN9QHashData11shared_nullE"},
+    {124, "_ZN5QHashIjN6QCacheIj6QImageE4NodeEE11deleteNode2EPN9QHashData4NodeE"},
 };
 static constexpr CoverSignature purgeImages = {
     "_ZN10ImageCache5purgeEv",
-    {128, 0, 0, "4ae3ac0a7f59c8b048b6660e66949aadb8663ccbfde1f6fd8a6e2d8ab9b76d2a",
-     nullptr, 0, nullptr, 0}, nullptr
+    {128, 116, 24, "1219f307f5a2a1bdd0ac399efb6113cc8386ae0e0efcb80e121234d14462ef1f",
+     purgeCalls, count(purgeCalls), purgeData, count(purgeData)}, nullptr
 };
 // Complete getter returning a reference to the volume in this view.
 static constexpr CoverSignature viewVolume = {

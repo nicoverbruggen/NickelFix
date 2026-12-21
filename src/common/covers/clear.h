@@ -1,20 +1,25 @@
 #pragma once
 #include <QHash>
 #include <QString>
+#include <atomic>
+#include <functional>
 
 class QObject;
+class QImage;
 
 namespace nfx {
-struct ClearResult {
-    int removed = 0;
-    int skipped = 0;
-    int failed = 0;
-};
 using BookIds = QHash<QByteArray, QString>;
-using CoverCheck = bool (*)(const QString &bookId);
-ClearResult clearEpubThumbnails(const QString &root, const BookIds &books, CoverCheck canExtract);
+struct ThumbnailSet {
+    QByteArray id;
+    QString fullPath;
+};
+bool eligibleEpub(const QByteArray &id, const QString &book);
+bool replaceThumbnails(const QString &root, const ThumbnailSet &target, const ThumbnailSet &staging,
+                       const std::function<bool()> &generate);
+bool generateCover(const QString &book, const QByteArray &id, const QImage &cover,
+                   const std::atomic<bool> &cancelled);
 bool purgeMemoryImages();
-bool refreshHomeCover(QObject *tile);
+bool refreshCover(QObject *tile);
 using PlugManagerGetter = QObject *(*)();
 void installBooksMenu(bool covers, PlugManagerGetter scanner);
 }

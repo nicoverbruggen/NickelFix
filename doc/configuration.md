@@ -11,7 +11,7 @@ NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModMa
 | `nf_enabled:0` | Both | Disable all fixes and both Books menu actions. |
 | `ntf_log:1` | Both | Enable verbose diagnostics in `nickel-fix.log`. |
 | `nf_book_grid:0` | NickelFix4 | Restore stock grid setup in My Books. |
-| `nf_epub_cover:0` | Both | Restore stock EPUB cover selection and hide the cache action. |
+| `nf_epub_cover:0` | Both | Restore stock EPUB cover selection and hide Regenerate EPUB covers. |
 | `nf_cover_persist:0` | Both | Disable persistence of on-demand library cover downloads. |
 | `nf_cover_fallback:0` | Both | Disable the cover-change fallback. |
 | `ntf_dropcap_fix:0` | Both | Disable the drop-cap first-line spacing fix. |
@@ -107,15 +107,15 @@ See the [grid checks](validation.md#my-books-grid-setup) for log messages and co
 
 On compatible Kobo firmware, NickelFix uses the embedded JPEG declared by the EPUB 3 `cover-image` property or the legacy `<meta name="cover">` tag. If both are present, they must agree (see the [limits](kobo-engineering.md#use-the-declared-epub-cover)).
 
-If the EPUB worker, thumbnail writer, book ID or ZIP reader check fails, Nickel keeps its usual cover and the cache action stays hidden. Rescan books has its own check.
+If the EPUB worker, thumbnail writer, book ID or ZIP reader check fails, Nickel keeps its usual cover and the menu hides Regenerate EPUB covers. If only the manual writer or dialog checks fail, automatic cover selection still works. Rescan books has its own check.
 
-New books use the cover automatically. To refresh existing covers, open **My Books → Books → ⋯ → Clear EPUB thumbnail cache**. NickelFix checks sideloaded EPUBs on internal storage and keeps cached images for any book whose declared cover cannot be read. For supported books, clearing replaces all three cached sizes, including any artwork saved only in the cache, while leaving EPUB files, KEPUBs, purchases and library loans intact.
+New books use the cover automatically. To refresh existing covers, open **My Books → Books → ⋯ → Regenerate EPUB covers**. NickelFix checks sideloaded EPUBs on internal storage and keeps cached images for any book whose declared cover cannot be read. For supported books, NickelFix replaces all three cached sizes, including any artwork saved only in the cache, while leaving EPUB files, KEPUBs, purchases and library loans intact.
 
-My Books refreshes the current page right away, Home reloads covers when you return, and other covers rebuild as you browse. If live refresh isn't available on your firmware, the dialog asks you to restart Nickel.
+You can use the reader again when the pass finishes or you cancel. The progress bar counts books checked, including books on other pages. Cancel keeps completed covers. If progress stops for a minute, dismiss the warning and continue reading. My Books refreshes the current page and Home reloads covers when you return. If live refresh isn't available on your firmware, the dialog asks you to restart Nickel.
 
 ### Library covers
 
-On Tolino, NickelFix leaves the native cache in place and hides Clear EPUB thumbnail cache.
+On Tolino, NickelFix leaves the native cache in place and hides Regenerate EPUB covers.
 
 On Kobo, NickelFix checks thumbnail persistence and the [cover-ID fallback](kobo-engineering.md#retain-the-last-usable-cover-when-its-identity-changes) separately, so a firmware build can support one without the other. Check `nickel-fix.log` for `Grid cover persistence active` and `Cover fallback active`.
 

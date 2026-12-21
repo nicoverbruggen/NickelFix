@@ -11,6 +11,7 @@
 #include <QThread>
 #include <QVector>
 #include <QUuid>
+#include <QVariant>
 #include <sys/statvfs.h>
 #include <dlfcn.h>
 #include <link.h>
@@ -90,6 +91,20 @@ unsigned gridWorkerLength;
 using GenerateGrid = void (*)(const QImage &, const void *, const void *, const QVector<QString> &);
 GenerateGrid generateGrid;
 QString (*gridPath)(const void *, const void *, const QString &);
+using Setter = void (*)(void *, const QVariant &);
+Setter setId, setImageId;
+
+bool initializeRegeneration(const CoverMatcher &matches)
+{
+    if (!matches(coverCode::device) || !matches(coverCode::setId) || !matches(coverCode::setImageId)
+        || !matches(gridPathSignature) || !matches(gridGeneratorSignature)) return false;
+    setId = reinterpret_cast<Setter>(dlsym(RTLD_DEFAULT, coverCode::setId.symbol));
+    setImageId = reinterpret_cast<Setter>(dlsym(RTLD_DEFAULT, coverCode::setImageId.symbol));
+    currentDevice = reinterpret_cast<decltype(currentDevice)>(dlsym(RTLD_DEFAULT, coverCode::device.symbol));
+    gridPath = reinterpret_cast<decltype(gridPath)>(dlsym(RTLD_DEFAULT, gridPathSignature.symbol));
+    generateGrid = reinterpret_cast<GenerateGrid>(dlsym(RTLD_DEFAULT, gridGeneratorSignature.symbol));
+    return setId && setImageId && currentDevice && gridPath && generateGrid;
+}
 
 void onImageReady(void *worker, const QImage &image, const QString &id, const QString &role)
 {
@@ -185,6 +200,33 @@ void initializeGridPersistence(const CoverMatcher &matches)
     dlclose(handle);
 }
 }
+bool nfx::generateCover(const QString &book, const QByteArray &id, const QImage &cover,
+                        const std::atomic<bool> &cancelled)
+{
+    // Let Qt construct and destroy Nickel's registered Volume. The writer
+    // needs only its two IDs. Never change a live library object.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    QVariant volume(QMetaType::fromName("Volume"));
+#else
+    QVariant volume(QMetaType::type("Volume"), nullptr);
+#endif
+    const auto *device = currentDevice();
+    if (!volume.isValid() || !device) return false;
+    const QVector<QString> roles{QStringLiteral("N3_FULL"), QStringLiteral("N3_LIBRARY_FULL"),
+                                 QStringLiteral("N3_LIBRARY_GRID")};
+    setId(volume.data(), QVariant(book));
+    setImageId(volume.data(), QVariant(QString::fromUtf8(id)));
+    const ThumbnailSet target{id, gridPath(device, volume.constData(), roles.first())};
+    // Nickel can reuse the previous decoded cover when two writes share an ID.
+    const auto temporaryId = QStringLiteral("nickelfix_") + QUuid::createUuid().toString();
+    setImageId(volume.data(), QVariant(temporaryId));
+    const ThumbnailSet staging{temporaryId.toUtf8(), gridPath(device, volume.constData(), roles.first())};
+    return replaceThumbnails(QStringLiteral("/mnt/onboard/.kobo-images"), target, staging, [&] {
+        generateGrid(cover, device, volume.constData(), roles);
+        return !cancelled.load();
+    });
+}
+
 // Nickel uses a shared, locked in-memory cache. Removing files alone
 // leaves the old images available when the library requests them again.
 bool nfx::purgeMemoryImages()
@@ -196,7 +238,7 @@ bool nfx::purgeMemoryImages()
     return true;
 }
 
-bool nfx::refreshHomeCover(QObject *tile)
+bool nfx::refreshCover(QObject *tile)
 {
     if (!viewVolume || !tile->inherits("VolumePixmapView")
         || tile->metaObject()->indexOfSlot("onImageLoaded(QString)") < 0) return false;
@@ -239,7 +281,9 @@ bool nfx_initialize_covers()
 #endif
         return false;
     }
-    if (covers || scanner) nfx::installBooksMenu(covers, scanner);
+    const bool regenerate = covers && initializeRegeneration(matches);
+    if (covers && !regenerate) NTF_LOG("EPUB cover regeneration inactive. Incompatible writer functions.");
+    if (regenerate || scanner) nfx::installBooksMenu(regenerate, scanner);
     if (ntf_global_config_bool("nf_cover_persist", true)) initializeGridPersistence(matches);
     if (!fallback) return true;
     if (missing) {
