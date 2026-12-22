@@ -1,0 +1,98 @@
+#!/bin/sh
+# The Qt 5 installer checks the firmware helper before covering it. This
+# adapter handles only the single internal partition on MediaTek.
+set -eu
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+if [ "$0" = /usr/local/Kobo/udev/usb ]; then
+    exec /usr/local/Kobo/nickelfix-usb
+fi
+disk=/dev/mmcblk0p12
+root=/sys/kernel/config/usb_gadget
+g=$root/g1
+function_dir=$g/functions/mass_storage.0
+lun=$function_dir/lun.0/file
+link=$g/configs/c.1/mass_storage.0
+controller=11211000.usb
+[ ! -e /tmp/kobo-wired-adb ] && [ ! -e /usr/local/Kobo/wired-adb/storage-handoff.sh ] || exit 1
+[ -b "$disk" ] && [ -d "/sys/class/udc/$controller" ] && [ -d "$root" ] || exit 1
+for entry in "$root"/* "$g"/functions/* "$g"/configs/* "$function_dir"/lun.*; do
+    [ ! -e "$entry" ] || [ "$entry" = "$g" ] || [ "$entry" = "$function_dir" ] ||
+        [ "$entry" = "$function_dir/lun.0" ] || [ "$entry" = "$g/configs/c.1" ] || exit 1
+done
+
+# Reject aliases, overmounts, read-only recovery mounts and additional media.
+state() {
+    number=$(cat /sys/class/block/mmcblk0p12/dev) || exit 1
+    [ -n "$number" ] || exit 1
+    # A missing or unreadable mount table is not proof of detachment.
+    local_mount=$(awk -v dev="$number" '
+        $5 == "/mnt/sd" { bad=1 }
+        $3 == dev || $5 == "/mnt/onboard" {
+            if ($3 != dev || $4 != "/" || $5 != "/mnt/onboard" || $6 !~ /^rw,/ ||
+                $(NF-2) != "vfat" || $(NF-1) != "/dev/mmcblk0p12") bad=1
+            n++
+        }
+        END { if (!NR || bad || n > 1) exit 1; print n+0 }
+    ' /proc/self/mountinfo) || exit 1
+    bound=
+    backing=
+    if [ -d "$g" ]; then bound=$(cat "$g/UDC") || exit 1; fi
+    if [ -d "$function_dir" ]; then backing=$(cat "$lun") || exit 1; fi
+    [ -z "$bound" ] || [ "$bound" = "$controller" ] || exit 1
+    [ -z "$backing" ] || [ "$backing" = "$disk" ] || exit 1
+    if [ -n "$bound$backing" ]; then
+        [ "$local_mount" = 0 ] || exit 1
+        # A partial bind or an ejected LUN still needs teardown.
+        if [ -n "$bound" ] && [ -n "$backing" ]; then echo 11; else echo 12; fi
+    elif [ "$local_mount" = 1 ]; then echo 0
+    else echo 10
+    fi
+}
+
+case "$1" in
+    state) result=$(state) || exit 1; exit "$result" ;;
+    cable)
+        # A charger can stay online after the USB data connection drops.
+        for connector in /sys/class/extcon/*/state; do
+            [ -e "$connector" ] || continue
+            signals=$(cat "$connector") || exit 1
+            if printf '%s\n' "$signals" | grep -q '^USB='; then
+                printf '%s\n' "$signals" | grep -qx 'USB=1'
+                exit $?
+            fi
+        done
+        for supply in /sys/class/power_supply/*; do
+            [ -f "$supply/type" ] || continue
+            if [ "$(cat "$supply/type")" = USB ] && [ "$(cat "$supply/online")" = 1 ]; then exit 0; fi
+        done
+        exit 1 ;;
+    flush)
+        # Missing identity data must not take local storage offline.
+        [ -n "${SN:-}" ] && [ -n "${PRODUCT_ID:-}" ] && [ -n "${VERSION:-}" ] || exit 1
+        sync ;;
+    bind)
+        [ "$(state)" = 10 ] || exit 1
+        mkdir -p "$g/strings/0x409" "$g/configs/c.1/strings/0x409" "$function_dir"
+        printf '%s\n' 0x2237 > "$g/idVendor"
+        printf '%s\n' "${PRODUCT_ID:?}" > "$g/idProduct"
+        printf '%s\n' "${SN:?}" > "$g/strings/0x409/serialnumber"
+        printf '%s\n' Kobo > "$g/strings/0x409/manufacturer"
+        printf 'eReader-%s\n' "${VERSION:?}" > "$g/strings/0x409/product"
+        printf '%s\n' KOBOeReader > "$g/configs/c.1/strings/0x409/configuration"
+        printf '%s\n' "$disk" > "$lun"
+        if [ ! -L "$link" ]; then ln -s "$function_dir" "$link"; fi
+        [ "$link" -ef "$function_dir" ] || exit 1
+        printf '%s\n' "$controller" > "$g/UDC" ;;
+    unbind)
+        current=$(state) || exit 1
+        case "$current" in 11|12) ;; *) exit 1 ;; esac
+        udc=$(cat "$g/UDC")
+        if [ -n "$udc" ]; then printf '\n' > "$g/UDC"; fi
+        file=$(cat "$lun")
+        if [ -n "$file" ]; then printf '\n' > "$lun"; fi
+        [ "$(state)" = 10 ] ;;
+    mount)
+        [ "$(state)" = 10 ] || exit 1
+        mount -o noatime,nodiratime,shortname=mixed,utf8 -t vfat "$disk" /mnt/onboard ;;
+    *) exit 1 ;;
+esac

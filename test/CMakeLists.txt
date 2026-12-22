@@ -68,3 +68,6 @@ add_executable(reader_assets reader_assets_test.cc ../src/nickel-qt6/reader/asse
 target_compile_options(reader_assets PRIVATE -UNDEBUG)
 target_link_libraries(reader_assets PRIVATE Qt6::Core)
 add_test(NAME reader_assets COMMAND reader_assets)
+
+add_executable(usb_handoff usb_handoff_test.cc)
+add_test(NAME usb_handoff COMMAND usb_handoff)

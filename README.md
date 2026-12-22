@@ -96,6 +96,8 @@ See [NickelFix6 details](doc/configuration.md#nickelfix6-reader-weight-and-font-
 
 Edit `.adds/nickel-fix/config` (`key:value`, one per line) and restart Nickel. All fixes are enabled by default on compatible firmware; set `nf_enabled:0` to disable everything.
 
+An [experimental USB handoff option](doc/configuration.md#experimental-usb-handoff) is available for testing on selected MediaTek readers. It is off by default and still needs hardware validation.
+
 See the [configuration and fix reference](doc/configuration.md) for every flag, startup log checks and how to enable Kobo's [`optimizeLegibility`](doc/configuration.md#enabling-optimizelegibility) setting on Kobo 4.x.
 
 ## Compatibility

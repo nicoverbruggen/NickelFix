@@ -138,6 +138,20 @@ The mod cannot reconstruct an old cover that was already absent at the transitio
 
 ## Qt5
 
+### USB storage ownership on MediaTek
+
+On Kobo 4.46.23852, the `mtk_usb` function in `/usr/local/Kobo/udev/usb` calls `sync` and then `umount -l /mnt/onboard` before it assigns the partition to the USB mass storage LUN. A lazy unmount hides the mount while open files and mappings can keep the filesystem alive. A read-only reference alone does not prove that data was damaged.
+
+Nickel can show “Connected and charging” after the helper rejects `add`. It can still send `remove` on unplug. The MediaTek removal path clears the USB controller binding and runs `dosfsck -a -w` without checking whether the partition stayed mounted. Changing only the unmount command could therefore lead to repair of a mounted filesystem.
+
+Handle both events together. Verify the partition, all mounts and controller ownership before changing state. Require an ordinary unmount before export. Retry once after a short wait only for `EBUSY`. Report failure to Nickel and leave mounted storage alone on removal. After a partial export, verify that the host has lost access before mounting locally. Stop if ownership is uncertain.
+
+On Clara BW firmware 4.46.23852, the charger identifies itself as `Mains`. Use the `USB` state in `/sys/class/extcon/*/state` to distinguish a data cable from the charger or `USB_HOST`. A second USB gadget can collide with the kernel's existing `android0` device. Do not create a second gadget while another USB owner is active.
+
+The optional [handoff helper](../src/nickel-qt5/connectivity/usb_main.cc) serializes requests with a directory lock. A ticket in the same private directory records a transition across helper processes. The [adapter](../res/nickelfix-device) checks mountinfo, the controller and the LUN. It keeps the firmware flush and clears the LUN before mounting. It does not run filesystem repair. The plugin watches the directory for failures and shows a warning over Nickel’s connection screen.
+
+The plugin covers the verified helper with a temporary bind mount. It checks the complete script from 4.46.23852 because both the add and remove behavior matter. It leaves an unfamiliar script or a NickelADB installation alone. The helper is experimental. Physical controller behavior and the device environment still need validation.
+
 ### Construct My Books tiles in the grid
 
 On Kobo 4.46.23852, `GridLibraryView` passes the library view to each `GridViewItemWidget` constructor. The grid layout belongs to `scrollableContentContainer` further down the widget tree. When Nickel adds a tile, Qt changes its parent and sends another round of style changes through its children. The same parent change on Kobo 6.1.286258 did not cause an extra round of style changes. The workaround is specific to Qt5.

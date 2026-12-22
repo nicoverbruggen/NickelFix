@@ -17,6 +17,7 @@ NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModMa
 | `ntf_dropcap_fix:0` | Both | Disable the drop-cap first-line spacing fix. |
 | `ntf_enabled:0` | NickelFix4 | Disable the Qt5 KEPUB renderer group. |
 | `ntf_hinting_allowlist:Georgia, Kobo Nickel` | NickelFix4 | Keep native hinting for the listed font families. |
+| `nf_usb_handoff:1` | NickelFix4 | Opt in to [experimental USB handoff](#experimental-usb-handoff). Off by default. |
 | `nf_wifi_idle:0` | NickelFix4 | Disable the Qt5 Wi-Fi idle timeout correction. |
 | `nf_tap_idle:0` | NickelFix4 | Restore the stock Qt5 tap timer. |
 | `nf_sync_prices:0` | NickelFix4 | Disable the Qt5 wishlist cleanup correction. |
@@ -70,6 +71,13 @@ Your `.adds/nickel-type-fix/` settings folder is preserved. Settings are not mig
 Uninstalling NickelFix does not reinstall NickelTypeFix.
 
 ## Fix details and log checks
+
+### Experimental USB handoff
+
+Leave `nf_usb_handoff:0` on your everyday reader. Physical USB export and recovery still need hardware tests. Use only a spare MediaTek reader with disposable data and a separate way to restore its configuration. Set `nf_usb_handoff:1` and reboot to test. Check for `USB handoff enabled` or `USB handoff inactive` in the startup log. NickelFix leaves the firmware helper alone when it detects NickelADB or does not recognize the hardware and helper.
+
+NickelFix asks Linux to unmount the internal drive before it starts USB storage. If the drive is busy, it tries once more. Nickel can still show its connected screen after a failure. Follow the USB warning. If the computer sees the drive, eject it before unplugging. If the reader cannot restore local storage, unplug it after ejection and restart. If Nickel restarts with a handoff still pending, NickelFix only monitors recovery until the next restart. This option skips automatic filesystem repair. Set the option back to `0` and reboot to return to the stock helper.
+
 
 ### NickelFix4: Wi-Fi idle timeout
 

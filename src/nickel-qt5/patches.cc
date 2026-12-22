@@ -63,6 +63,10 @@ bool nfx_initialize()
             return false;
         }
     }
+    if (ntf_global_config_bool("nf_usb_handoff", false)) {
+        const bool active = nfx::installUsbHandoff(false);
+        NTF_LOG("NickelFix4: USB handoff %s.", active ? "enabled" : "inactive");
+    }
     nfx_skip_cleanup_prices = ntf_global_config_bool("nf_sync_prices", true)
         && nfx::priceCleanupCompatible();
     if (nfx_skip_cleanup_prices) {

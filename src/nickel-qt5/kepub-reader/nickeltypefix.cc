@@ -110,6 +110,7 @@ extern "C" const char *const ntf_default_config = R"CFG(#
 
 nf_enabled:1
 nf_wifi_idle:1
+nf_usb_handoff:0
 # Skip unused price requests during wishlist cleanup. Store prices stay enabled.
 nf_sync_prices:1
 # Schedule a check when a widget requests a long press.
@@ -230,6 +231,7 @@ extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "nf_cover_persist", "1", "save downloaded library grid thumbnails" },
     { "nf_cover_fallback", "1", "retain the previous cover when its replacement is unavailable" },
     { "nf_enabled", "1", "enable NickelFix" },
+    { "nf_usb_handoff", "0", "experimental strict USB handoff on supported MediaTek readers" },
     { "nf_wifi_idle", "1", "correct the Bluetooth-off Wi-Fi idle timeout on verified firmware" },
     { "nf_tap_idle", "1", "schedule long-press checks only when requested" },
     { "nf_sync_prices", "1", "skip price requests inside wishlist cleanup" },
@@ -1506,7 +1508,10 @@ static bool ntf_uninstall() {
     // in-memory patches need no undo step because they disappear with the
     // process; only on-device plugin files are removed here.
     NTF_DBG("Uninstalling NickelFix4: removing its files. The in-memory fixes revert on the next boot.");
+    if (!nfx::releaseUsbHandoff()) return false;
     bool ok = nfx_remove_cover_cache();
+    ok = ntf_del("/usr/local/Kobo/nickelfix-usb") && ok;
+    ok = ntf_del("/usr/local/Kobo/nickelfix-device") && ok;
     ok = nfx::removeManifest(NTF_CONFIG_DIR) && ok;
     ok = ntf_del(NTF_CONFIG_DIR "/doc") && ok;
     ok = ntf_del(NTF_CONFIG_DIR "/config") && ok;
@@ -2597,6 +2602,22 @@ NickelHook(
     .dlsym     = NickelTypeFixDlsym,
     .uninstall = &ntf_uninstall,
 )
+
+// NickelHook checks the onboard uninstall marker before calling ntf_init.
+// While our helper owns an unfinished transfer, the entire volume may be
+// absent. Only observe recovery on this boot. Do not initialize other hooks
+// or create configuration in the empty mount directory.
+__attribute__((constructor(200))) static void prepareUsbRecovery() {
+    if (nfx::releaseUsbHandoff() || !nfx::ownsUsbHandoff()) return;
+    NickelTypeFixInfo.uninstall_flag = nullptr;
+    NickelTypeFixInfo.uninstall_xflag = nullptr;
+    NickelHook.hook = nullptr;
+    NickelHook.dlsym = nullptr;
+    NickelHook.init = []() {
+        nh_log("USB recovery watcher %s", nfx::installUsbHandoff(true) ? "active" : "unavailable");
+        return 0;
+    };
+}
 
 // ================= shared hook bodies =================
 // One Nickel function can carry more than one fix, so these cannot be filed under a single

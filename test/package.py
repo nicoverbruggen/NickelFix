@@ -19,6 +19,7 @@ def check(package, qt, readelf):
     } if qt == 5 else set()
     expected.update(retired)
     if qt == 5:
+        expected.update({'usr/local/Kobo/nickelfix-usb', 'usr/local/Kobo/nickelfix-device'})
         expected.add('mnt/onboard/.adds/nickel-fix/uninstall')
     with tarfile.open(package) as archive:
         entries = archive.getmembers()
@@ -29,6 +30,11 @@ def check(package, qt, readelf):
             raise ValueError('package files must be root-owned and not group/other writable')
         if any(entries[names.index(name)].size != 0 for name in retired):
             raise ValueError('retired NickelTypeFix entries must be empty markers')
+        if qt == 5:
+            for helper in ('nickelfix-device', 'nickelfix-usb'):
+                entry = entries[names.index('usr/local/Kobo/' + helper)]
+                if entry.mode & 0o111 != 0o111 or not entry.size:
+                    raise ValueError(f'invalid USB helper: {helper}')
         plugin = entries[names.index(library)]
         if plugin.mode & 0o111 != 0o111:
             raise ValueError('plugin must be executable')
