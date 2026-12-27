@@ -1,4 +1,5 @@
 #include "wifi_idle.h"
+#include "bluetooth.h"
 #include "heartbeat_scope.h"
 #include <QCoreApplication>
 #include <cstdio>
@@ -6,10 +7,6 @@
 #include <memory>
 #include <dlfcn.h>
 
-
-namespace nfx {
-void queryNativeBluetoothPower(QObject *, std::function<void(BluetoothPower)> answer) { answer(BluetoothPower::Unknown); }
-}
 bool nfx_enabled() { return true; }
 extern "C" bool ntf_global_config_bool(const char *, bool value) { return value; }
 using namespace nfx;
@@ -83,6 +80,19 @@ void WirelessWatchdog::onBatteryLevel(int)
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    {
+        check(!bluetoothPowerRequest().autoStartService(), "the watchdog must not start Bluetooth");
+        const auto powerForError = [](const QString &name) {
+            const QDBusError error(QDBusMessage::createError(name, QStringLiteral("test")));
+            return adapterPower(QDBusPendingCall::fromError(error));
+        };
+        check(powerForError(QStringLiteral("org.freedesktop.DBus.Error.NameHasNoOwner"))
+                      == BluetoothPower::Off, "an unowned Bluetooth service counts as off");
+        check(powerForError(QStringLiteral("org.freedesktop.DBus.Error.NoReply"))
+                      == BluetoothPower::Unknown, "a timeout must preserve stock behavior");
+        check(powerForError(QStringLiteral("org.bluez.Error.Failed"))
+                      == BluetoothPower::Unknown, "other failures must preserve stock behavior");
+    }
     {
         QObject watchdog, unrelated;
         qint64 heartbeat = 123;

@@ -70,9 +70,9 @@ for qt in $qts; do
         make "$@" -j"$jobs" all
         if [ "$qt" = 6 ]; then
             cmake -S /src/test -B "$scratch/tests" -DCMAKE_BUILD_TYPE=Release
-            cmake --build "$scratch/tests" --target restore_thread mod_manifest firmware_guards cover_cache epub_cover book_grid reader_preview reader_assets -j"$jobs"
+            cmake --build "$scratch/tests" --target restore_thread mod_manifest firmware_guards wifi_idle cover_cache epub_cover book_grid reader_preview reader_assets -j"$jobs"
             qemu-arm -L /usr/arm-linux-gnueabihf "$scratch/tests/restore_thread"
-            for check in mod_manifest firmware_guards cover_cache epub_cover reader_assets; do
+            for check in mod_manifest firmware_guards wifi_idle cover_cache epub_cover reader_assets; do
                 qemu-arm -L /usr/arm-linux-gnueabihf \
                     -E LD_LIBRARY_PATH=/tc/arm-kobo-linux-gnueabihf/qt6/lib:/usr/lib/arm-linux-gnueabihf \
                     "$scratch/tests/$check"

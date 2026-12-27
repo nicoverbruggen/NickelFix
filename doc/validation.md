@@ -12,13 +12,13 @@ Use Docker, or set `CONTAINER_ENGINE=podman`. The [build script](../tools/build.
 
 The default builds both targets sequentially, with `JOBS` and `KOBUILD_CPUS` defaulting to one. Packages are written to `build/qt5/KoboRoot.tgz` and `build/qt6/Kobo.tgz` with a copy of `LICENSE` beside each archive. Builds do not install or publish anything.
 
-Before copying either archive to its output directory, the build validates archive contents, permissions, ARM hard-float ABI, Qt dependencies and patch separation. Qt6 builds also run the My Books grid, firmware-guard, cover-cache and reader regressions against the ARM SDK libraries under QEMU, then reject Qt5 patch entry points in the package. CI uploads the matching packages as `NickelFix4` and `NickelFix6`, using the tag as the version for tag builds.
+Before copying either archive to its output directory, the build validates archive contents, permissions, ARM hard-float ABI, Qt dependencies and patch separation. Qt6 builds also run the My Books grid, firmware-guard, Wi-Fi idle, cover-cache and reader regressions against the ARM SDK libraries under QEMU, then reject Qt5 patch entry points in the package. CI uploads the matching packages as `NickelFix4` and `NickelFix6`, using the tag as the version for tag builds.
 
 The Qt5 fixes live in `src/nickel-qt5/`, grouped under `kepub-reader`, `connectivity`, `input`, `sync`, `covers` and `library`. The Qt6 reader fixes live in `src/nickel-qt6/reader`. Both versions use the cover cache and bridge in `src/common/covers`.
 
 ## Headless regression tests
 
-Use an existing native Qt6 SDK. Tests do not open windows.
+Use an existing native Qt6 SDK with Qt DBus. Tests do not open windows.
 
 ```sh
 cmake -S test -B build/tests -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/platform
@@ -51,6 +51,8 @@ Sync suppression requires the cleanup and wishlist-change hooks and the Boolean 
 The ARM guard tests read the ELF dynamic table across adjacent mappings with different permissions. A readable entry in the next mapping must work. A gap, a truncated entry or a missing table must leave the feature off.
 
 Test the split Wi-Fi predicate and the inline battery callback separately. In both cases, keep Bluetooth off and wait for Nickel’s own shutdown request. Repeat with Bluetooth powered and with its state unavailable.
+
+On MediaTek firmware 4, boot with Bluetooth off and Wi-Fi on. Let the idle watchdog check Bluetooth. Verify that the check does not start `com.kobo.mtk.bluedroid`. Turn Bluetooth on in Nickel for the first time since boot. The switch must become usable again and device discovery must work.
 
 ## Linked SVG images
 

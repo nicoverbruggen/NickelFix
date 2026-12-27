@@ -198,7 +198,11 @@ Start the timer only when a press needs a long-press check. Cancel it on release
 
 On Kobo 4.45.23697, 4.46.23836 and 4.46.23852, `WirelessWatchdog::shouldAttemptToKillWireless` checks a 120-second Wi-Fi interval and a 900-second Bluetooth interval. The Bluetooth heartbeat can initialize its timestamp even when Bluetooth is off, keeping Wi-Fi alive for the longer interval.
 
+On MediaTek firmware 4.45.23684, 4.45.23697, 4.46.23836 and 4.46.23852, starting Bluedroid before Nickel requests Bluetooth can make Nickel miss the adapter announcement. On 4.45.23684, only the Bluetooth startup sequence was checked. The Wi-Fi watchdog hook remains unverified on that version.
+
 #### NickelFix workaround
+
+NickelFix reads `Adapter1.Powered` without starting the Bluetooth service. An unowned service counts as off. A timeout or an unexpected error leaves the state unknown.
 
 NickelFix checks the idle intervals, timestamp offsets, radio checks and the `forceWifiOn` setting in the native predicate. It resolves relocated calls and data references before comparing the instructions. After an asynchronous query confirms Bluetooth is off, the fix retries Nickel's own watchdog callback. For that predicate call only, it expires the Bluetooth timestamp and restores it afterwards. Native sync, connection, permission and recent-radio vetoes remain in place. Unknown Bluetooth state keeps stock behavior; stale replies after sleep or radio changes are discarded.
 
