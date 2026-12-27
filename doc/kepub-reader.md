@@ -207,7 +207,7 @@ page turns within the chapter: nothing armed → nothing done
 
 `WebkitView::addCssToHtml` (PLT-hooked, `_ZN10WebkitView12addCssToHtmlE7QString`) fires when a chapter injects its font CSS, which arms the fix; the next `WebkitView::setCurrentPage` (`_ZN10WebkitView14setCurrentPageEi`) consumes it: it calls `KepubBookReader::pageStyleCss` to rebuild the rule and `KepubBookReader::addCssToHtml` (both dlsym'd), which removes the old frame rule (`QWebFrame::removeCSSRule`) and re-sets the page's user stylesheet through the base `WebkitView::addCssToHtml`, so WebKit re-cascades and re-resolves the font in place. This is the same re-inject the reader itself runs on a font size/family change (`applyStyling`), minus the repaginate, so the reading position doesn't move. On an already-correct chapter it renders the identical font and is invisible. A re-entrancy guard keeps the fix's own re-inject from re-arming it, and hooking the `KepubBookReader` constructor (`_ZN15KepubBookReaderC1EP11PluginStateP7QWidget`) resets the per-book state. Every symbol here is `optional`; a missing one sits the fix out. This fix is independent of `optimizeLegibility` and only affects kepub books.
 
-**Identifying the reader view.** The dictionary and notebook also use `WebkitView`. Only the reader’s own view may arm the fix. For each book, the mod checks that the candidate belongs to the live `KepubBookReader` and that its vtable contains the corresponding destructor. A primary base uses `_ZN15KepubBookReaderD1Ev`. A secondary base requires a destructor thunk with the matching pointer adjustment. A thunk at a fixed offset alone cannot identify the view because it may belong to another base. If the check fails, the mod skips the book. On 4.45.23697, `KepubBookReaderBase::locatePages` needs no pointer adjustment. The destructor thunk at `+24` belongs to the base that implements `contentMargins` and `setAutoHighlightStyle`. Using that offset for `WebkitView` would prevent the fix from activating.
+**Identifying the reader view.** The dictionary and notebook also use `WebkitView`. Only the reader’s own view may arm the fix. For each book, the mod checks that the candidate belongs to the live `KepubBookReader` and that its vtable contains the corresponding destructor. A primary base uses `_ZN15KepubBookReaderD1Ev`. A secondary base requires a destructor thunk with the matching pointer adjustment. A thunk at a fixed offset alone cannot identify the view because it may belong to another base. If the check fails, the mod skips the book. In the [reader view example](compatibility.md#reference-builds), `KepubBookReaderBase::locatePages` needs no pointer adjustment. The destructor thunk at `+24` belongs to the base that implements `contentMargins` and `setAutoHighlightStyle`. Using that offset for `WebkitView` would prevent the fix from activating.
 
 ---
 
@@ -379,7 +379,7 @@ Everything is read from the font's own GSUB and GPOS tables through the engine's
 
 ## Fix 15: Pauses between EPUB chunks · `ntf_fast_epub_delivery`
 
-Nickel's `EpubNetworkReply` delivers a local chapter to WebKit in chunks. On 4.46.23836, the first read can return 4 KiB, followed by 48 KiB chunks with a 100 ms timer between them. The reader also has a path that uses larger chunks without a delay when advancing toward a saved position.
+Nickel's `EpubNetworkReply` delivers a local chapter to WebKit in chunks. In the [chapter delivery example](compatibility.md#reference-builds), the first read can return 4 KiB, followed by 48 KiB chunks with a 100 ms timer between them. The reader also has a path that uses larger chunks without a delay when advancing toward a saved position.
 
 The fix hooks Nickel's import of `QTimer::singleShotImpl`. During a tracked chapter load, it changes a 100 ms interval to zero only when the receiver's exact Qt class is `EpubNetworkReply`. Qt still queues the original callback with the same receiver and timer type. It retains callback order, cancellation on receiver destruction, and the original chunk contents and sizes. Other classes, intervals, and calls outside the load window pass through. This does not depend on the shaper or `optimizeLegibility`.
 
@@ -437,7 +437,7 @@ The upstream [detour suite](https://github.com/nicoverbruggen/NickelTypeFix/tree
 
 ## Firmware tolerance & safety
 
-- Fixes 3, 4 and 5 locate their targets by instruction pattern. For example, the letter-spacing anchor is at `0x1303bc` in Kobo 4.38 and `0x130854` in 4.45. If a target is missing or ambiguous, the corresponding fix stays inactive.
+- Fixes 3, 4 and 5 locate their targets by instruction pattern. The [letter-spacing example](compatibility.md#reference-builds) shows how the address changes between builds. If a target is missing or ambiguous, the corresponding fix stays inactive.
 - The hooks and lookups (Fixes 1, 2, and 6 through 11) bind exact symbols and are `optional`; a rename makes that fix inert and leaves the rest running.
 - These reader fixes are included only in NickelFix4.
 - A healthy boot logs the firmware, build identity, and feature status. Detected installation failures, safety trips, and config errors are logged regardless of the verbosity setting. A config mistake also enables verbose logging for that boot. Set `ntf_log:1` for per-fix traces; an active status reports installation readiness, not proof of correct rendering.

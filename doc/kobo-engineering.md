@@ -2,6 +2,8 @@
 
 NickelFix documents and corrects bugs and performance problems in stock Nickel. This guide separates the mod's workarounds from the changes Kobo could make with source access.
 
+See [compatibility](compatibility.md) for the firmware and hardware each fix targets. The [reference builds](compatibility.md#reference-builds) identify the examples below.
+
 ## A note from the author: please use this work!
 
 I love my Kobo devices! Please feel free to reuse these findings, documentation and fixes, including having coding agents help integrate them into your codebase. The goal is to fix the issues upstream so NickelFix can eventually be deprecated.
@@ -28,7 +30,7 @@ The source-level proposals below are recommendations. The mod works without Nick
 
 #### Problem
 
-On Kobo 6.0.279225 and 6.1.286258, the reader maps the Weight slider to CSS font weights. For static fonts with regular and bold faces, several slider positions select the same face and then jump to bold. Native Qt previews also use a different rendering path from the Chromium reader. Font-menu previews can fall back to another family because Qt has not registered the reader's font files.
+The Chromium reader maps the Weight slider to CSS font weights. For static fonts with regular and bold faces, several slider positions select the same face and then jump to bold. Native Qt previews also use a different rendering path from the Chromium reader. Font-menu previews can fall back to another family because Qt has not registered the reader's font files.
 
 #### NickelFix workaround
 
@@ -44,13 +46,13 @@ Define the stroke widths in the reader stylesheet. Share the intended visual sca
 
 ### Keep an oversized opening letter from increasing line spacing
 
-On Kobo 6.1.286258, a large inline initial can increase the gap between the first two lines of a paragraph. A floated initial sits outside that line box.
+In the Chromium reader, a large inline initial can increase the gap between the first two lines of a paragraph. A floated initial sits outside that line box.
 
 On reflowable chapters NickelFix checks the first visible content of each paragraph after reading styles are applied and before pagination. A short inline span qualifies when its font size exceeds 1.6 times the paragraph size. The correction sets its display to `inline-block` and its height and line height to `1em`, using `!important`. Floated, positioned and vertical initials keep the publisher’s layout. The reader settings hash and TENG version distinguish the corrected layout from earlier cached pages.
 
 ### Use the declared EPUB cover
 
-On Kobo 4.46.23852, the ordinary EPUB cover path renders the first spine page. If a book starts with a title page and declares a separate JPEG, all three native cover files can contain that title page. The library then displays the wrong source even at full thumbnail resolution. Kobo 6.1.286258 uses the declared JPEG for the same book on fresh import. If the cached files are missing on restart, its cover worker also renders the first page.
+On affected Qt5 builds, the ordinary EPUB cover path renders the first spine page. If a book starts with a title page and declares a separate JPEG, all three native cover files can contain that title page. The library then displays the wrong source even at full thumbnail resolution. The Qt6 reference build uses the declared JPEG for the same book on fresh import. If the cached files are missing on restart, its cover worker also renders the first page.
 
 NickelFix checks the call from `AsyncCoverImageWorker::onImageParsed` to the three-argument `Image::generateThumbnailImages`, the following completion signal, the writer wrapper and `Content::getId`. The [hook](../src/common/covers/bridge.cc) substitutes the decoded cover only at that worker call, off the application thread. Nickel still selects the sizes and writes its own files. Cache hits bypass generation. The fix does not require either store-cover fix.
 
@@ -58,29 +60,29 @@ The [reader](../src/common/covers/epub.cc) accepts a single JPEG manifest item s
 
 The reader checks the ZIP end record before opening the archive with `libzip.so.5` in read-only mode. It accepts a single-disk classic ZIP with at most 16,384 entries and a central directory up to 4 MiB. The limit applies to the index regardless of the total book size. Decompressed limits are 16 KiB for the container XML, 512 KiB for the package and 2 MiB for the JPEG. The decoded image can have up to 4096 pixels per side and 8,388,608 pixels in total.
 
-On Kobo 4.46.23852 and 6.1.286258, copying the font of an existing menu label to a custom button can scale the text twice. NickelFix adds both [Books actions](../src/common/covers/menu.cc) during `QEvent::Polish`, after Nickel attaches the `LibraryViewMenuController` to the menu and before it positions the popup. The controller’s `createMenuTextItem` and `addWidgetAction` methods provide the same labels, tap handling and separators as the stock rows. Nickel also creates the confirmation and result dialogs. If the dialog functions are unavailable, only Regenerate EPUB covers stays hidden.
+Copying the font of an existing menu label to a custom button can scale the text twice. NickelFix adds both [Books actions](../src/common/covers/menu.cc) during `QEvent::Polish`, after Nickel attaches the `LibraryViewMenuController` to the menu and before it positions the popup. The controller’s `createMenuTextItem` and `addWidgetAction` methods provide the same labels, tap handling and separators as the stock rows. Nickel also creates the confirmation and result dialogs. If the dialog functions are unavailable, only Regenerate EPUB covers stays hidden.
 
 The **Regenerate EPUB covers** action runs on a separate thread. It reads top-level image IDs and book paths through a read-only Qt SQL connection to the library. It releases the connection before opening any EPUB. Nickel replaces punctuation with underscores in image IDs, so a cache filename cannot identify the original path by itself. A failed query, missing owner or shared ID leaves the affected files intact.
 
-On 4.46.23852, opening My Books requests covers for the visible books. On 6.1.286258, import writes covers before My Books opens. After deletion, My Books can request several missing covers and cancel outstanding requests during another layout. A visible book can stay blank. Regeneration therefore uses the four-argument `Image::generateThumbnailImages` directly for `N3_FULL`, `N3_LIBRARY_FULL` and `N3_LIBRARY_GRID`, including books with no cached files. The [bridge](../src/common/covers/bridge.cc) checks the native writer, filename helper, device getter and both content setters. Qt constructs a separate `Volume` for the worker. Neither store-cover fix is required.
+On the Qt5 reference build, opening My Books requests covers for the visible books. On the Qt6 reference build, import writes covers before My Books opens. After deletion, My Books can request several missing covers and cancel outstanding requests during another layout. A visible book can stay blank. Regeneration therefore uses the four-argument `Image::generateThumbnailImages` directly for `N3_FULL`, `N3_LIBRARY_FULL` and `N3_LIBRARY_GRID`, including books with no cached files. The [bridge](../src/common/covers/bridge.cc) checks the native writer, filename helper, device getter and both content setters. Qt constructs a separate `Volume` for the worker. Neither store-cover fix is required.
 
-The [cache writer](../src/common/covers/clear.cc) uses a new temporary image ID for each book. On 4.46.23852, reusing an ID can give a second book the first book’s artwork even after the files move. It checks the numeric bucket directories, rejects links and checks the JPEG start and end markers on all three files before replacing each size with a rename. A failed rename can leave a mix of old and new sizes. IDs ending in `_kepub_epub` stay intact, including ordinary EPUBs named `book_kepub.epub`. Cache files do not record where the artwork came from.
+The [cache writer](../src/common/covers/clear.cc) uses a new temporary image ID for each book. On the Qt5 reference build, reusing an ID can give a second book the first book’s artwork even after the files move. It checks the numeric bucket directories, rejects links and checks the JPEG start and end markers on all three files before replacing each size with a rename. A failed rename can leave a mix of old and new sizes. IDs ending in `_kepub_epub` stay intact, including ordinary EPUBs named `book_kepub.epub`. Cache files do not record where the artwork came from.
 
 The modal dialog polls the worker every half second. Cancel closes the dialog without waiting for the worker. After a minute without progress the dialog requests cancellation and shows a dismissible warning. The worker checks for cancellation between books and before publishing the images. Another pass cannot start until the worker exits.
 
-On 4.38.23852, 4.46.23852 and 6.1.286258, changing files alone can leave old artwork in the visible widgets. The two Qt5 versions use identical cache instructions with different addresses. NickelFix verifies the call and data targets separately. After regeneration, the [bridge](../src/common/covers/bridge.cc) checks the shared `ImageCache` object and calls its locked `purge()` method. This drops all decoded images in that cache. Other books retain their files on disk. After cancellation, NickelFix asks each visible book tile to reload its cover in place. On completion, the menu queues the library’s `listView()` or `coverView()` signal to rebuild the current layout. A request for the same page can reuse stale widgets. Reselecting the layout opens page one, so the dialog restores the previous page when it closes if the new view has that page. If the cache functions fail their separate signature checks or the view is unavailable, the dialog suggests restarting Nickel. Cover selection and disk writes still work independently of live refresh.
+Changing files alone can leave old artwork in the visible widgets. The two Qt5 cache examples use identical cache instructions with different addresses. NickelFix verifies the call and data targets separately. After regeneration, the [bridge](../src/common/covers/bridge.cc) checks the shared `ImageCache` object and calls its locked `purge()` method. This drops all decoded images in that cache. Other books retain their files on disk. After cancellation, NickelFix asks each visible book tile to reload its cover in place. On completion, the menu queues the library’s `listView()` or `coverView()` signal to rebuild the current layout. A request for the same page can reuse stale widgets. Reselecting the layout opens page one, so the dialog restores the previous page when it closes if the new view has that page. If the cache functions fail their separate signature checks or the view is unavailable, the dialog suggests restarting Nickel. Cover selection and disk writes still work independently of live refresh.
 
-On 4.46.23852 and 6.1.286258, Home retains a separate decoded image in each current read. Reconfiguring the row can reuse that image. After regeneration, NickelFix finds the `BookCoverView` widgets under `HomePageView`. It checks the complete `VolumePixmapView::getVolume` getter and uses the verified content ID getter. For a sideloaded EPUB it queues `onImageLoaded(QString)` with the book ID. Nickel checks the ID against the tile again before it drops the image. An unavailable getter or slot leaves the tile alone and the dialog suggests restarting Nickel.
+Home retains a separate decoded image in each current read. Reconfiguring the row can reuse that image. After regeneration, NickelFix finds the `BookCoverView` widgets under `HomePageView`. It checks the complete `VolumePixmapView::getVolume` getter and uses the verified content ID getter. For a sideloaded EPUB it queues `onImageLoaded(QString)` with the book ID. Nickel checks the ID against the tile again before it drops the image. An unavailable getter or slot leaves the tile alone and the dialog suggests restarting Nickel.
 
-The separate Rescan books action uses the local import path on Kobo 4.46.23852, 5.18.270971, 6.0.276679, 6.0.279225 and 6.1.286258 and on Tolino 5.18.264769. NickelFix checks the initialized return path of `PlugWorkflowManager::sharedInstance`, the manager type, its thread and the zero-argument `sync()` slot. It closes the menu and queues that slot without sending USB events. Failure of this check hides only Rescan books. The action does not depend on the cover worker.
+The separate Rescan books action uses the local import path on Kobo and Nickel-based Tolino. NickelFix checks the initialized return path of `PlugWorkflowManager::sharedInstance`, the manager type, its thread and the zero-argument `sync()` slot. It closes the menu and queues that slot without sending USB events. Failure of this check hides only Rescan books. The action does not depend on the cover worker.
 
 With source access, resolve the declared cover before rendering the first page. Use the first page as a fallback. Track the source of each generated thumbnail so a change in cover selection can refresh first-page thumbnails without replacing custom artwork.
 
 ### Retain the last usable cover when its identity changes
 
-The cover-ID problem affects Kobo 4.38.23697, 4.38.23852, 4.46.23852, 6.0.279225 and 6.1.286258. On Tolino 5.18.264769, the native cache uses the book UUID. Changing a cover URL alone leaves that key intact.
+On Kobo, a change to the cover URL can change the cache key. On Nickel-based Tolino, the native cache uses the book UUID. Changing a cover URL alone leaves that key intact.
 
-Tolino 5.18.264769 stores a sideloaded book’s cover as a single file in `.kobo-images`. Its worker can match the Kobo signatures even though the cache has no Kobo thumbnail roles or numeric subdirectories. On Qt6, NickelFix skips the three cover fixes and Regenerate EPUB covers if the `PRODUCT` value from `nickel-env.sh` is missing or identifies a Tolino. Rescan books does not use this cache.
+Nickel-based Tolino stores a sideloaded book’s cover as a single file in `.kobo-images`. Its worker can match the Kobo signatures even though the cache has no Kobo thumbnail roles or numeric subdirectories. On Qt6, NickelFix skips the three cover fixes and Regenerate EPUB covers if the `PRODUCT` value from `nickel-env.sh` is missing or identifies a Tolino. Rescan books does not use this cache.
 
 #### Problem and update path
 
@@ -126,7 +128,7 @@ Route on-demand and sync-thumbnail downloads through the same persistent publica
 
 Exercise A-to-B while a different screen is visible and B is unavailable. Repeat B-to-C without obtaining B, then restore connectivity with visibly different artwork. Check Home and Library, grid and list roles, restarts, native-cache cleanup, storage exhaustion, corrupt downloads, account changes, concurrent completions and a late B result after C.
 
-On Kobo 4.38.23697, 4.38.23852, 4.46.23852, 6.0.279225 and 6.1.286258, a library thumbnail can reach the in-memory cache without a corresponding file on disk. Check thumbnail persistence separately from cover-ID changes. Start with an empty thumbnail cache for a test book. Serve a distinctive cover, restart Nickel and block further downloads. Verify that My Books still shows the saved thumbnail. Repeat from Home without opening My Books. Check that full-screen artwork still uses its own cache entry.
+A library thumbnail can reach the in-memory cache without a corresponding file on disk. Check thumbnail persistence separately from cover-ID changes. Start with an empty thumbnail cache for a test book. Serve a distinctive cover, restart Nickel and block further downloads. Verify that My Books still shows the saved thumbnail. Repeat from Home without opening My Books. Check that full-screen artwork still uses its own cache entry.
 
 Nickel’s private C++ interfaces can change without a change to the exported name. The [Qt5](../src/nickel-qt5/covers/signatures.h) and [Qt6](../src/nickel-qt6/covers/signatures.h) signatures cover the instructions that determine the return type, worker field offsets and call sites. Relinking can change addresses. The [matcher](../src/common/compat/code_signature.h) checks each relocated call, tail jump or data reference before excluding its address from the hash. For private data, all references to the same block must agree on its position between two exported symbols. A change to that layout can disable a fix even when the instructions still match.
 
@@ -140,9 +142,9 @@ The mod cannot reconstruct an old cover that was already absent at the transitio
 
 ### Construct My Books tiles in the grid
 
-On Kobo 4.46.23852, `GridLibraryView` passes the library view to each `GridViewItemWidget` constructor. The grid layout belongs to `scrollableContentContainer` further down the widget tree. When Nickel adds a tile, Qt changes its parent and sends another round of style changes through its children. The same parent change on Kobo 6.1.286258 did not cause an extra round of style changes. The workaround is specific to Qt5.
+On affected Qt5 builds, `GridLibraryView` passes the library view to each `GridViewItemWidget` constructor. The grid layout belongs to `scrollableContentContainer` further down the widget tree. When Nickel adds a tile, Qt changes its parent and sends another round of style changes through its children. The same parent change on the Qt6 reference build did not cause an extra round of style changes. The workaround is specific to Qt5.
 
-On 4.46.23852, Nickel then adds the populated library view to the main `QStackedWidget`. Qt changes the parent of the whole page, including every tile. On 6.1.286258 the library page does not follow this path.
+Nickel then adds the populated library view to the main `QStackedWidget`. Qt changes the parent of the whole page, including every tile. On the Qt6 reference build, the library page does not follow this path.
 
 With `nf_book_grid:1`, [the hooks](../src/nickel-qt5/library/grid.cc) check the controller and constructor bodies before installation. The page shortcut requires the grid call at `0x1a` in `GridAndListLibraryController<GridLibraryView>::loadView` and the base call at `0x10` in `DragonLibraryView`. Only the object under construction on the GUI thread qualifies. After the base widget constructor returns, the hook parents the hidden page to the single visible stack that contains only Home. Nickel still inserts and selects the page after binding the books. An ambiguous stack or navigation from another screen leaves page placement to Nickel.
 
@@ -154,7 +156,7 @@ With source access, pass the navigation stack to the page constructor and the gr
 
 #### Problem
 
-On Kobo 4.38.23852 and 4.46.23852, wishlist cleanup loads books to remove purchased items. The loading path also requests prices that cleanup does not use. Each matching volume without a cached price can start a sync worker and an HTTP thread. Those threads can remain after Nickel reports that sync is complete.
+On affected Qt5 builds, wishlist cleanup loads books to remove purchased items. The loading path also requests prices that cleanup does not use. Each matching volume without a cached price can start a sync worker and an HTTP thread. Those threads can remain after Nickel reports that sync is complete.
 
 This can put pressure on virtual address space. Thread counts alone cannot establish why a particular allocation failed. Check resident memory separately.
 
@@ -178,9 +180,9 @@ Bound concurrent network work and coalesce duplicate requests as a separate prot
 
 #### Problem
 
-On Kobo 4.38.23697, 4.38.23852 and 4.46.23852, each Qt5 `TapGesture` starts a repeating 100 ms timer in its constructor. The recognizer resets the pressed flag and clears the elapsed time for long presses. The timer continues to wake the GUI thread even when the gesture is idle.
+Each Qt5 `TapGesture` starts a repeating 100 ms timer in its constructor. The recognizer resets the pressed flag and clears the elapsed time for long presses. The timer continues to wake the GUI thread even when the gesture is idle.
 
-On 4.38.23852 and 4.46.23852, the recognizer forwards `TouchCancel` to the touch handler. The handler ignores it. A stationary press on a book cover can still open the menu after cancellation.
+On affected Qt5 builds, the recognizer forwards `TouchCancel` to the touch handler. The handler ignores it. A stationary press on a book cover can still open the menu after cancellation.
 
 #### NickelFix workaround
 
@@ -196,9 +198,9 @@ Start the timer only when a press needs a long-press check. Cancel it on release
 
 #### Problem
 
-On Kobo 4.45.23697, 4.46.23836 and 4.46.23852, `WirelessWatchdog::shouldAttemptToKillWireless` checks a 120-second Wi-Fi interval and a 900-second Bluetooth interval. The Bluetooth heartbeat can initialize its timestamp even when Bluetooth is off, keeping Wi-Fi alive for the longer interval.
+On builds with a separate idle predicate, `WirelessWatchdog::shouldAttemptToKillWireless` checks a 120-second Wi-Fi interval and a 900-second Bluetooth interval. The Bluetooth heartbeat can initialize its timestamp even when Bluetooth is off, keeping Wi-Fi alive for the longer interval.
 
-On MediaTek firmware 4.45.23684, 4.45.23697, 4.46.23836 and 4.46.23852, starting Bluedroid before Nickel requests Bluetooth can make Nickel miss the adapter announcement. On 4.45.23684, only the Bluetooth startup sequence was checked. The Wi-Fi watchdog hook remains unverified on that version.
+On MediaTek readers that use Bluedroid, the service announces the adapter when it starts. Nickel requests Bluetooth and then listens for that announcement. If a status query started the service earlier, Nickel can miss the announcement and leave the Bluetooth switch disabled.
 
 #### NickelFix workaround
 
@@ -206,7 +208,7 @@ NickelFix reads `Adapter1.Powered` without starting the Bluetooth service. An un
 
 NickelFix checks the idle intervals, timestamp offsets, radio checks and the `forceWifiOn` setting in the native predicate. It resolves relocated calls and data references before comparing the instructions. After an asynchronous query confirms Bluetooth is off, the fix retries Nickel's own watchdog callback. For that predicate call only, it expires the Bluetooth timestamp and restores it afterwards. Native sync, connection, permission and recent-radio vetoes remain in place. Unknown Bluetooth state keeps stock behavior; stale replies after sleep or radio changes are discarded.
 
-On Libra 2 firmware 4.38.23697 and 4.38.23852, the two elapsed-time comparisons are inside the battery callback itself. There is no separate predicate symbol. NickelFix verifies the callback instructions, call targets and settings reference before intercepting its entry. On a confirmed-off retry, it runs the original callback and restores the real Bluetooth timestamp before Nickel asks permission to shut down, or on return if Nickel declines the attempt. A newer heartbeat is not overwritten.
+On other Qt5 builds, the two elapsed-time comparisons are inside the battery callback itself. There is no separate predicate symbol. NickelFix verifies the callback instructions, call targets and settings reference before intercepting its entry. On a confirmed-off retry, it runs the original callback and restores the real Bluetooth timestamp before Nickel asks permission to shut down, or on return if Nickel declines the attempt. A newer heartbeat is not overwritten.
 
 Compare idle shutdown with Bluetooth off and on. Check that `ForceWifiOn` and active sync still prevent shutdown. Measure radio power separately from the watchdog’s request to turn Wi-Fi off.
 
@@ -216,13 +218,13 @@ The mod never directly turns the radio off. See [`wifi_idle.h`](../src/nickel-qt
 
 Evaluate each radio's idle state using that radio's actual power and activity state. An inactive Bluetooth heartbeat should not extend the Wi-Fi deadline. Keep connection setup, active work, shutdown permissions and fresh activity as vetoes. Use asynchronous state queries and reject stale results after lifecycle changes.
 
-Kobo 6.0.279225 has separate Wi-Fi and Bluetooth watchdogs. NickelFix6 leaves them unchanged. Validate actual radio shutdown timing and power use on hardware, including sleep/wake, reconnection and active sync. Predicate tests alone do not establish battery savings.
+The Qt6 watchdog example has separate Wi-Fi and Bluetooth watchdogs. NickelFix6 leaves them unchanged. Validate actual radio shutdown timing and power use on hardware, including sleep/wake, reconnection and active sync. Predicate tests alone do not establish battery savings.
 
 ### KEPUB reader fixes
 
 These fixes target the Qt5 WebKit and font stack. They are not installed in NickelFix6. Some Qt text hooks also affect Nickel UI text, so acceptance must extend beyond book pages. The [detailed renderer analysis](kepub-reader.md) contains interception points and limitations; the [fixture guide](reader-fixtures.md) and [KEPUB reader comparisons](comparisons.md) provide examples.
 
-On Kobo 4.21.15015 and 4.46.23836, the reader can move a centered ornament to the left margin and increase the gap below an inline initial. The [comparison fixtures](reader-fixtures.md#screenshots) also illustrate hinting, vertical text, sentence spacing, tracking, font loading, capital spacing, clipping and small caps on 4.46.23836. Each issue has its own firmware scope. The package minimum does not establish when a defect first appeared.
+The WebKit reader can move a centered ornament to the left margin and increase the gap below an inline initial. The [comparison fixtures](reader-fixtures.md#screenshots) also illustrate hinting, vertical text, sentence spacing, tracking, font loading, capital spacing, clipping and small caps. Each issue has its own firmware scope. The package minimum does not establish when a defect first appeared.
 
 #### Glyph hinting (`ntf_no_hinting`)
 
@@ -292,7 +294,7 @@ With source access, handle initial-letter geometry explicitly, or apply a narrow
 
 #### Shaping and repeated line preparation (`ntf_fast_shaping`)
 
-On Kobo 4.46, check whether the legacy shaper repeatedly searches the same font tables and shapes identical text runs more than once when opening a long chapter. The mod selects the available HarfBuzz-NG path when its compatibility dependencies are present, caches bounded shaped results, and skips line preparation only when every item is ready and none is a tab or inline object.
+Check whether the legacy shaper repeatedly searches the same font tables and shapes identical text runs more than once when opening a long chapter. The mod selects the available HarfBuzz-NG path when its compatibility dependencies are present, caches bounded shaped results, and skips line preparation only when every item is ready and none is a tab or inline object.
 
 The switch can change glyphs, spacing and line breaks. Compare cached and uncached output with the same shaper. The mod also supplies missing justification classes, adapts vertical font-face handling, and protects the font dropdown during font unregistration and reload.
 
@@ -300,19 +302,19 @@ With source access, integrate the supported shaper throughout the text stack. Ke
 
 #### Mid-parse layout (`ntf_skip_parse_layout`)
 
-On Kobo 4.46, check whether WebKit lays out a long local chapter while parsing it and discards that layout before Nickel displays the chapter. The mod suppresses scheduled relayout during a bounded chapter-load window, preserving forced layout and normal behavior afterwards.
+Check whether WebKit lays out a long local chapter while parsing it and discards that layout before Nickel displays the chapter. The mod suppresses scheduled relayout during a bounded chapter-load window, preserving forced layout and normal behavior afterwards.
 
 With source access, give the local reader document an explicit loading policy that defers unnecessary progressive layout until parsing completes. Scope it to the owning document, leave browser progressive rendering available, and end it on success, cancellation and destruction. Compare the final page table and normal settings/resize behavior.
 
 #### Real small caps (`ntf_smallcaps`)
 
-On Kobo 4.46, the reader simulates small caps by shrinking uppercase letters to 70% of their original size, even when the font includes dedicated small-cap glyphs. This produces thinner strokes and uneven spacing.
+WebKit simulates small caps by shrinking uppercase letters to 70% of their original size, even when the font includes dedicated small-cap glyphs. This produces thinner strokes and uneven spacing.
 
 With source access, pass the OpenType `smcp` feature directly to HarfBuzz when a book requests `font-variant: small-caps`. Preserve the original lowercase text during shaping. Keep existing uppercase letters at full size and retain synthetic small caps for fonts without the feature.
 
 #### Local EPUB chunk delivery (`ntf_fast_epub_delivery`)
 
-On Kobo 4.46.23836, `EpubNetworkReply` can insert fixed pauses between chunks of a local chapter. During a tracked load, the mod changes only the matching 100 ms timer to a zero-delay queued callback. Chunk contents, order, asynchronous delivery and receiver lifetime remain native.
+On affected Qt5 builds, `EpubNetworkReply` can insert fixed pauses between chunks of a local chapter. During a tracked load, the mod changes only the matching 100 ms timer to a zero-delay queued callback. Chunk contents, order, asynchronous delivery and receiver lifetime remain native.
 
 With source access, deliver local data when the consumer is ready without a fixed inter-chunk delay. Keep event-loop yielding, cancellation and backpressure. Test callback order and receiver destruction; do not replace queued delivery with recursive synchronous calls.
 

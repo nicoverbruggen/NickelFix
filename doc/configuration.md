@@ -1,6 +1,6 @@
 # Configuration and fix reference
 
-Edit `.adds/nickel-fix/config` and restart Nickel. Settings use `key:value`, with one setting per line. A missing key uses its default. All fixes are enabled by default on compatible firmware.
+Edit `.adds/nickel-fix/config` and restart Nickel. Settings use `key:value`, with one setting per line. A missing key uses its default. Compatible fixes are enabled by default. Check [fix coverage](compatibility.md#fix-coverage) for firmware and hardware requirements.
 
 NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModManager can display its name, version, description and creator.
 

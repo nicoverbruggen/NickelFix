@@ -7,20 +7,16 @@ NickelFix fixes bugs and performance issues in stock Nickel on Kobo and Nickel-b
 
 ![NickelFix4 improves KEPUB layout, chapter loading and Wi-Fi idle behavior. NickelFix6 improves font weight and previews. On supported Kobo firmware, both preserve library covers and add actions to rescan books and refresh EPUB artwork.](doc/images/nickelfix-overview.svg)
 
-[For Kobo engineers](doc/kobo-engineering.md) · [Installation](#installation) · [Fixes](#fixes) · [Configuration](doc/configuration.md) · [KEPUB comparisons](doc/comparisons.md) · [Compatibility](#compatibility)
+[For Kobo engineers](doc/kobo-engineering.md) · [Installation](#installation) · [Fixes](#fixes) · [Configuration](doc/configuration.md) · [KEPUB comparisons](doc/comparisons.md) · [Compatibility](doc/compatibility.md)
 
 ## Installation
 
-Choose the package for your firmware line. Use the listed version or higher within that line.
+Check the [minimum firmware and fix coverage](doc/compatibility.md) before installing. Choose the archive for your firmware line.
 
-| Firmware | Minimum version | Mod | Package |
-| --- | --- | --- | --- |
-| Kobo 4.x (Qt5) | 4.21.15015 | NickelFix4 | `KoboRoot.tgz` |
-| Kobo 5.x (Qt6) | 5.18.270971 | NickelFix6 | `Kobo.tgz` |
-| [Nickel-based Tolino 5.x](#tolino-compatibility) (Qt6) | 5.18.264769 | NickelFix6 | `Kobo.tgz` |
-| Kobo 6.x (Qt6) | 6.0.276679 | NickelFix6 | `Kobo.tgz` |
-
-Individual fixes have their own [compatibility checks](#compatibility). A firmware update can change the code a fix depends on, even if the package still loads.
+| Firmware | Mod | Package |
+| --- | --- | --- |
+| Kobo 4.x (Qt5) | NickelFix4 | `KoboRoot.tgz` |
+| Kobo 5.x and 6.x, [Nickel-based Tolino 5.x](#tolino-compatibility) (Qt6) | NickelFix6 | `Kobo.tgz` |
 
 Copy the matching archive into your eReader's `.kobo` folder, eject it, and let the device install the update. Do not rename an archive to install it on a different firmware generation. Configuration and logs live in `.adds/nickel-fix/`.
 
@@ -50,9 +46,9 @@ Both screenshots show the same eight EPUBs from [Standard Ebooks](https://standa
 |---|---|
 | <img src="doc/images/screenshots/epub-covers-broken.png" alt="My Books showing eight plain title pages as covers, starting with The Adventures of Sherlock Holmes" width="375"> | <img src="doc/images/screenshots/epub-covers-correct.png" alt="The same eight books in the same order with their illustrated Standard Ebooks covers" width="375"> |
 
-##### The Stormlight Archive on Kobo OS 6.1
+##### The Stormlight Archive on Kobo OS 6
 
-On a Clara BW, Kobo OS 6.1 shows the correct artwork when you add these books, but rebuilding missing thumbnails can render the cover page with its margins (see *The Way of Kings* in the bottom row). These four Brandon Sanderson EPUBs use legacy cover metadata; NickelFix6 reads it and restores the original artwork.
+In this Clara BW example, Kobo OS 6 shows the correct artwork when you add these books, but rebuilding missing thumbnails can render the cover page with its margins (see *The Way of Kings* in the bottom row). These four Brandon Sanderson EPUBs use legacy cover metadata; NickelFix6 reads it and restores the original artwork.
 
 | Rebuilt without legacy cover support | Rebuilt with NickelFix6 |
 |---|---|
@@ -94,7 +90,7 @@ See [NickelFix6 details](doc/configuration.md#nickelfix6-reader-weight-and-font-
 
 ## Configuration
 
-Edit `.adds/nickel-fix/config` (`key:value`, one per line) and restart Nickel. All fixes are enabled by default on compatible firmware; set `nf_enabled:0` to disable everything.
+Edit `.adds/nickel-fix/config` (`key:value`, one per line) and restart Nickel. Compatible fixes are enabled by default. Set `nf_enabled:0` to disable everything.
 
 See the [configuration and fix reference](doc/configuration.md) for every flag, startup log checks and how to enable Kobo's [`optimizeLegibility`](doc/configuration.md#enabling-optimizelegibility) setting on Kobo 4.x.
 
@@ -102,7 +98,7 @@ See the [configuration and fix reference](doc/configuration.md) for every flag, 
 
 Packages target firmware generations, not device models. At startup, NickelFix checks the parts of Nickel that each fix uses. If a check fails, the fixes that need that part stay off. For example, a change to the EPUB cover worker can hide Regenerate EPUB covers while leaving Rescan books available. Check `.adds/nickel-fix/nickel-fix.log` after firmware updates.
 
-On Kobo 4.21, NickelFix4 keeps the stock text shaper and skips real small caps, wishlist sync, Wi-Fi idle and library covers.
+See [which fixes apply to your reader](doc/compatibility.md#fix-coverage) for hardware requirements, differences between firmware lines and limits on older readers.
 
 See the [validation guide](doc/validation.md#compatibility-checks) for compatibility check details, NickelHook's boot failsafe and device acceptance tests.
 
@@ -116,7 +112,7 @@ Nickel-based Tolino 5.x uses Qt6 and takes NickelFix6. Android-based Tolino devi
 - [KEPUB reader comparisons](doc/comparisons.md) show typography and SVG images before and after the fixes.
 - [KEPUB reader fixes](doc/kepub-reader.md): technical breakdown of the Qt5 KEPUB renderer patches.
 - [Reader fixtures](doc/reader-fixtures.md): how to reproduce KEPUB comparisons with public-domain books and the compass fixture.
-- [Engineering guide for Rakuten Kobo](doc/kobo-engineering.md): affected firmware versions, root causes and source-level fix proposals.
+- [Engineering guide for Rakuten Kobo](doc/kobo-engineering.md): root causes and source-level fix proposals.
 - [Validation and building](doc/validation.md): build details, headless tests, compatibility checks and device acceptance steps.
 
 ## License and credits

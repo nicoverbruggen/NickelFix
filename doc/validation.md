@@ -1,5 +1,9 @@
 # Validation
 
+Use the [package minimums and fix coverage](compatibility.md) to choose devices. Start with the minimum for each firmware line and repeat on the firmware you plan to support. Include older and newer Kobo hardware, with and without Bluetooth, and Nickel-based Tolino. Use the [reference builds](compatibility.md#reference-builds) to reproduce a specific code path.
+
+Check package installation, startup, settings after an upgrade and removal separately from each fix. Compare the same book or action with the fix off and on. When a prerequisite is missing, verify that Nickel keeps its stock behavior and unrelated fixes still work.
+
 ## Building
 
 Use Docker, or set `CONTAINER_ENGINE=podman`. The [build script](../tools/build.sh) pins the SDK images by digest. The repository includes NickelHook. Use `--version VERSION` to override the build version.
@@ -54,6 +58,8 @@ Test the split Wi-Fi predicate and the inline battery callback separately. In bo
 
 On MediaTek firmware 4, boot with Bluetooth off and Wi-Fi on. Let the idle watchdog check Bluetooth. Verify that the check does not start `com.kobo.mtk.bluedroid`. Turn Bluetooth on in Nickel for the first time since boot. The switch must become usable again and device discovery must work.
 
+Repeat from a cold boot with Wi-Fi off. Test the first toggle from Home, after closing a book and after sleep and wake. Check discovery and an active connection with NickelFix alone, then with other installed mods. On a BlueZ reader, check the initial service state and confirm that a status query leaves it unchanged. On a reader without Bluetooth, confirm that a missing adapter does not block the ordinary Wi-Fi idle check. With the Qt6 package, compare stock radio behavior before and after installation.
+
 ## Linked SVG images
 
 Open the [compass fixture](reader-fixtures.md#linked-svg-images) with `ntf_svg_images:0`, then restart with `ntf_svg_images:1`. The first compass should sharpen to match the next two. The data URL, inline SVG and striped PNG should stay unchanged.
@@ -75,10 +81,10 @@ On compatible Qt5 firmware, confirm that a fresh configuration and one missing `
 
 The offscreen `book_grid` test checks the parent selection with a grid, a list, a missing or ambiguous page and a changed widget tree. It also checks that adding tiles preserves the selected parent and that parenting the hidden page keeps Home selected until the stack switches pages.
 
-1. On Kobo 4.46.23852, use a library with at least two pages. Set `nf_book_grid:0`, restart and open My Books in cover view from Home. Record the visible tile bounds, labels and covers. Return Home and reopen My Books.
+1. On a Qt5 Kobo with the grid fix available, use a library with at least two pages. Set `nf_book_grid:0`, restart and open My Books in cover view from Home. Record the visible tile bounds, labels and covers. Return Home and reopen My Books.
 2. Repeat with a fresh configuration and one missing `nf_book_grid`. Both should enable the fix. Set `ntf_log:1` and restart for diagnostics. Look for `My Books grid widgets active` at startup and `My Books grid widgets using page parent` when the grid is built. From Home, also check for `My Books grid using Home stack`. Buffered messages can appear on the next visit. Confirm that Home stays visible until Nickel switches pages. Compare the same tiles, page forward and back, switch to list view and back, change sort, open a tile and check its menu. Repeat after a restart. Confirm the list still uses the stock widget tree.
 3. In a disposable build, change one digit of the controller signature or the expected base call target. Expect `My Books grid widgets inactive`, normal navigation and no message about using the page parent. Check that the EPUB cover fix still works. Restore the original build.
-4. To profile construction, time `GridLibraryView`, its `DragonLibraryView` base, the navigation tabs, each `GridViewItemWidget` and each layout insertion separately. Count `QEvent::StyleChange` during insertion. Compare with Kobo 6.1.286258 before considering a Qt6 change. Constructor times include child construction.
+4. To profile construction, time `GridLibraryView`, its `DragonLibraryView` base, the navigation tabs, each `GridViewItemWidget` and each layout insertion separately. Count `QEvent::StyleChange` during insertion. Compare with a Qt6 Kobo before considering a Qt6 change. Constructor times include child construction.
 5. For timing, remove instrumentation and switch off verbose logging. Alternate the grid setting between fresh starts and restore the same library and thumbnails each time. Time the tap through the first full grid refresh. Record the last cover update separately. On a reader, measure from touch release and exclude the tab highlight. Framebuffer changes can precede the visible e-ink refresh.
 
 ## Books menu and text size
@@ -92,25 +98,25 @@ The offscreen `book_grid` test checks the parent selection with a grid, a list, 
 
 Use an ordinary EPUB with a distinctive JPEG marked `cover-image`, a matching legacy cover ID and a visibly different first spine page. Use a fresh filename for each import. Keep a KEPUB as a control.
 
-1. On Kobo 4.46.23852, set `nf_epub_cover:0` and restart. Import the EPUB and open My Books. Compare the screen and all three native JPEGs with the first page and the declared artwork.
+1. On a Qt5 Kobo that renders the first page at import, set `nf_epub_cover:0` and restart. Import the EPUB and open My Books. Compare the screen and all three native JPEGs with the first page and the declared artwork.
 2. Enable the fix and restart. The old files must remain unchanged. Open the Books menu in both list and cover view. Choose Regenerate EPUB covers and cancel. Check all files again. Repeat and confirm. Check the number of regenerated covers. Without restarting Nickel or navigating away, wait for the declared artwork to replace the old cover on screen. Check all three regenerated JPEGs. Repeat in list view, after a restart and with a fresh import. Check that the EPUB bytes and the KEPUB covers remain unchanged.
 3. Repeat with both store-cover fixes disabled. Try a missing declaration, a conflicting legacy ID and invalid JPEG data. Each must preserve the native first page. A changed worker call or missing ZIP reader must leave this fix inactive.
-4. On Kobo 6.1.286258 compare stock and NickelFix6 with the same book. Both should use the declared JPEG at import. On a disposable library, remove all three EPUB cache files and restart. Use the menu for the NickelFix run. Stock Nickel should regenerate the first page. With the fix enabled, Nickel should regenerate the declared JPEG.
+4. On a Qt6 Kobo that imports the declared artwork, compare stock and NickelFix6 with the same book. Both should use the declared JPEG at import. On a disposable library, remove all three EPUB cache files and restart. Use the menu for the NickelFix run. Stock Nickel should regenerate the first page. With the fix enabled, Nickel should regenerate the declared JPEG.
 5. With the fix enabled, remove only the test EPUB’s `N3_LIBRARY_GRID` file and reopen My Books. Check that the other two files stay unchanged. My Books can use `N3_LIBRARY_FULL` without regenerating the grid file.
 6. In a library with multiple pages, regenerate covers from page two. Dismiss the result and verify that the same books appear on the same page. Repeat in both layouts and after cancelling mid-pass.
 7. With a mismatched memory cache signature, confirm the action still regenerates the files and suggests restarting Nickel.
-8. On 4.46.23852 and 6.1.286258, use a test profile with Home enabled. Open a sideloaded EPUB so it appears in current reads. Start with distinct stale thumbnails. Check Home before regeneration, then regenerate from My Books with the EPUB off the current page. Return Home without restarting. Verify the declared artwork, the same progress and unchanged KEPUB artwork. With an unmatched volume getter, check that My Books still refreshes and the result suggests restarting Nickel.
-9. Repeat with a legacy cover ID alone in an EPUB 2 book and an EPUB 3 book. Include a large EPUB over 32 MiB with a small JPEG and a first page that adds margins. Check both fresh import and regeneration. Compare the artwork and aspect ratio in all three sizes. On 6.1.286258 compare regenerated files with the original import.
+8. On both Qt5 and Qt6 Kobo readers, use a test profile with Home enabled. Open a sideloaded EPUB so it appears in current reads. Start with distinct stale thumbnails. Check Home before regeneration, then regenerate from My Books with the EPUB off the current page. Return Home without restarting. Verify the declared artwork, the same progress and unchanged KEPUB artwork. With an unmatched volume getter, check that My Books still refreshes and the result suggests restarting Nickel.
+9. Repeat with a legacy cover ID alone in an EPUB 2 book and an EPUB 3 book. Include a large EPUB over 32 MiB with a small JPEG and a first page that adds margins. Check both fresh import and regeneration. Compare the artwork and aspect ratio in all three sizes. On the same Qt6 firmware, compare regenerated files with the original import.
 10. Mix supported books with missing, duplicate, unresolved and conflicting declarations, a damaged JPEG and an oversized JPEG. Record file hashes and modification times before regeneration. Only supported books should get new images. Check the skipped book count and verify persistence after restart. Also test a missing library mapping, a shared image ID and a failed database open. None should change the affected files. An image ID with no library record does not count as a skipped book.
-11. On 6.1.286258, rescan twice and regenerate at least seven books. Check every visible cover. On both 4.46.23852 and 6.1.286258, import 200 supported EPUBs with distinct cover art. Replace some images with stale artwork. Leave several books on other pages without any cached images. Confirm the warning, check the progress bar and cancel partway through. Verify that finished covers remain and there are no temporary images. Repeat to completion. Match all 600 images to their books without visiting other pages, then restart and verify the images and book hashes again.
+11. On the Qt6 Kobo, rescan twice and regenerate at least seven books. Check every visible cover. On both Qt5 and Qt6 Kobo readers, import 200 supported EPUBs with distinct cover art. Replace some images with stale artwork. Leave several books on other pages without any cached images. Confirm the warning, check the progress bar and cancel partway through. Verify that finished covers remain and there are no temporary images. Repeat to completion. Match all 600 images to their books without visiting other pages, then restart and verify the images and book hashes again.
 12. In a disposable build, delay generation for over a minute. Check that the warning can be dismissed, navigation works and a second pass cannot overlap the first. Release the worker and check the original images. Simulate a truncated write and verify that the dialog reports a failure and the next book completes. Disable a content setter signature and check that only regeneration disappears.
 
 ## Rescan books
 
-1. On Kobo 4.46.23852 and 6.1.286258, copy a new book into a running test device without triggering import. Choose Rescan books in the Books menu. Wait for the import to finish and the new book to appear. Repeat with no new files and check for duplicates.
+1. On both Qt5 and Qt6 Kobo readers, copy a new book into a running test device without triggering import. Choose Rescan books in the Books menu. Wait for the import to finish and the new book to appear. Repeat with no new files and check for duplicates.
 2. Repeat in list and cover view with `nf_epub_cover:0`. Expect Rescan books alone. With the cover fix enabled and a mismatched plug manager signature, expect Regenerate EPUB covers alone. With `nf_enabled:0`, expect neither action.
 
-On Tolino 5.18.264769, import a sideloaded EPUB and record the hash of its single cover file. Check that the Books menu offers Rescan books and hides Regenerate EPUB covers. Rescan a second book and verify that the first cover stays unchanged. Check that the three Kobo cover hooks stay inactive.
+On a Nickel-based Tolino, import a sideloaded EPUB and record the hash of its single cover file. Check that the Books menu offers Rescan books and hides Regenerate EPUB covers. Rescan a second book and verify that the first cover stays unchanged. Check that the three Kobo cover hooks stay inactive.
 
 ## Library covers
 
