@@ -29,6 +29,23 @@ target_include_directories(wifi_idle PRIVATE ../src/nickel-qt5/connectivity ../s
 target_compile_definitions(wifi_idle PRIVATE NTF_CONFIG_DIR="/unused" NTF_CONFIG_DIR_DISP="unused")
 target_link_libraries(wifi_idle PRIVATE Qt6::Core Qt6::DBus ${CMAKE_DL_LIBS})
 add_test(NAME wifi_idle COMMAND wifi_idle)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        add_executable(bluetooth_activation bluetooth_activation_test.cc
+            ../src/nickel-qt5/connectivity/bluetooth.cc)
+        set_target_properties(bluetooth_activation PROPERTIES AUTOMOC ON)
+        target_include_directories(bluetooth_activation PRIVATE ../src/nickel-qt5/connectivity)
+        target_link_libraries(bluetooth_activation PRIVATE Qt6::Core Qt6::DBus)
+        add_test(NAME bluetooth_activation COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/bluetooth_activation.sh"
+            $<TARGET_FILE:bluetooth_activation>)
+        set_tests_properties(bluetooth_activation PROPERTIES TIMEOUT 20)
+    else()
+        message(STATUS "Skipping bluetooth_activation because dbus-run-session is unavailable")
+    endif()
+endif()
+
 foreach(test IN ITEMS pagecut_geometry)
     add_executable(${test} ${test}_test.cc)
     add_test(NAME ${test} COMMAND ${test})

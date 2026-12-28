@@ -18,6 +18,16 @@ jobs:
         qt: [5, 6]
     steps:
       - uses: actions/checkout@v6
+      - name: Check Bluetooth service activation on a private D-Bus
+        if: matrix.qt == 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon qtbase5-dev
+          moc test/bluetooth_activation_test.cc -o "$RUNNER_TEMP/bluetooth_activation_test.moc"
+          c++ -std=c++17 -fPIC -I"$RUNNER_TEMP" -Isrc/nickel-qt5/connectivity \
+            test/bluetooth_activation_test.cc src/nickel-qt5/connectivity/bluetooth.cc \
+            $(pkg-config --cflags --libs Qt5DBus) -o "$RUNNER_TEMP/bluetooth_activation"
+          sh test/bluetooth_activation.sh "$RUNNER_TEMP/bluetooth_activation"
       - run: |
           version="dev-$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi

@@ -22,7 +22,7 @@ The Qt5 fixes live in `src/nickel-qt5/`, grouped under `kepub-reader`, `connecti
 
 ## Headless regression tests
 
-Use an existing native Qt6 SDK with Qt DBus. Tests do not open windows.
+Use an existing native Qt6 SDK with Qt DBus. Tests do not open windows. Make `dbus-run-session` and `dbus-daemon` available before configuring CMake to include the Bluetooth activation test. CI runs this test with native Qt5 in the Qt5 package job.
 
 ```sh
 cmake -S test -B build/tests -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/platform
@@ -31,6 +31,8 @@ ctest --test-dir build/tests --output-on-failure
 python3 -m unittest discover -s test -p 'test_*.py'
 node --test test/weight.cjs
 ```
+
+Run `ctest --test-dir build/tests -R bluetooth_activation --output-on-failure` to check the Bluetooth query alone. The test starts a private bus with activatable Bluedroid and BlueZ services. For each service, the real Wi-Fi idle query must report Bluetooth off and leave the service stopped. The test then starts the service and checks that the same query sees a powered adapter. This does not require a radio.
 
 Firmware-guard regressions reject changed local instructions, wrong call targets, invalid memory ranges, unsupported detour prologues (including PC-relative instructions), and incomplete chapter lifecycle hooks. They also check that unrelated code changes do not disable a matching signature. ARM checks exercise the shaper selector with 32-bit pointers. Runtime acceptance must verify that matching code activates, unrelated library changes remain accepted, and changed local code with unchanged exported symbols stays inactive. The sync regression exercises the actual hook bodies: ordinary requests, nested cleanup, exceptions, ordinary price-lookup return values, disable behavior and another thread's price request during cleanup. The Wi-Fi suite covers confirmed off, on, unknown and delayed Bluetooth replies; invalidation by suspend and radio changes; repeated callbacks; shutdown vetoes; deletion during pending work; and the function fingerprint fallback. Renderer regressions cover page geometry. Replacement regressions check that only empty regular-file markers are removed and nonempty files, symlinks and directories are preserved. Package checks require empty markers at the known NickelTypeFix installation paths and reject the removed line-spacing hook.
 
