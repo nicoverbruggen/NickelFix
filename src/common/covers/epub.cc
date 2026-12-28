@@ -11,6 +11,8 @@
 #include <memory>
 
 namespace {
+constexpr int maxCoverBytes = 4 * 1024 * 1024;
+
 // Nickel already uses libzip. Open a separate read-only handle on the
 // cover worker and bound each decompressed entry, even on a bad size field.
 struct Archive;
@@ -163,6 +165,15 @@ bool nfx::isSideloadedEpub(const QString &bookId)
         && !bookId.endsWith(".kepub.epub", Qt::CaseInsensitive) && !bookId.contains(QChar(0));
 }
 
+bool nfx::validCoverJpegEnvelope(const QByteArray &data)
+{
+    if (data.size() > maxCoverBytes || !data.startsWith("\xff\xd8")) return false;
+    // Some EPUBs pad the JPEG to a four-byte boundary.
+    int end = data.size();
+    while (end > 2 && data.size() - end < 3 && data.at(end - 1) == '\0') --end;
+    return end >= 4 && data.at(end - 2) == char(0xff) && data.at(end - 1) == char(0xd9);
+}
+
 QImage nfx::epubCover(const QString &bookId)
 {
     if (!isSideloadedEpub(bookId)) return {};
@@ -178,8 +189,8 @@ QImage nfx::epubCover(const QString &bookId)
     if (opf.isEmpty()) return {};
     const QString href = epubCoverName(readFile(zip.get(), opf, 512 * 1024));
     if (href.isEmpty()) return {};
-    QByteArray data = readFile(zip.get(), opf.left(opf.lastIndexOf('/') + 1) + href, 2 * 1024 * 1024);
-    if (!data.startsWith("\xff\xd8") || !data.endsWith("\xff\xd9")) return {};
+    QByteArray data = readFile(zip.get(), opf.left(opf.lastIndexOf('/') + 1) + href, maxCoverBytes);
+    if (!validCoverJpegEnvelope(data)) return {};
     QBuffer buffer(&data);
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer, "jpeg");

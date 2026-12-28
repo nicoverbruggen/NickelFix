@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2
+
+### What's New
+
+- NickelFix now accepts embedded EPUB cover JPEGs up to 4 MiB and up to three zero bytes after the JPEG end marker. This fixes books that showed a cropped first page instead of the full cover.
+- The three-book My Books preview on Home now refreshes when you regenerate EPUB covers.
+
+For books already in your library, open **My Books → ⋯ → Regenerate EPUB covers** and choose **Generate**. This updates cached covers and leaves your EPUB files unchanged.
+
+### Installation
+
+- Use **`KoboRoot.tgz`** for Kobo 4.x.
+- Use **`Kobo.tgz`** for Kobo 5.x, Kobo 6.x and Nickel-based Tolino 5.x. The EPUB cover fixes apply to Kobo firmware.
+
 ## v1.1
 
 ### What's New

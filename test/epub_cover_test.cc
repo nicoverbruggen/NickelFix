@@ -29,6 +29,21 @@ static void checkIndex()
     CHECK(!accepts(QByteArray(4194337, 'x') + QByteArray(end).replace(12, 4, QByteArray::fromHex("01004000"))));
 }
 
+static void checkJpegEnvelope()
+{
+    const QByteArray jpeg = QByteArray::fromHex("ffd8 1234 ffd9");
+    for (int n = 0; n <= 3; ++n)
+        CHECK(nfx::validCoverJpegEnvelope(jpeg + QByteArray(n, '\0')));
+    CHECK(!nfx::validCoverJpegEnvelope(jpeg + QByteArray(4, '\0')));
+    CHECK(!nfx::validCoverJpegEnvelope(jpeg + QByteArray::fromHex("000100")));
+    CHECK(!nfx::validCoverJpegEnvelope(jpeg.left(4) + QByteArray(2, '\0')));
+    CHECK(!nfx::validCoverJpegEnvelope(jpeg.mid(2)));
+    QByteArray large = jpeg;
+    large.insert(2, QByteArray(4 * 1024 * 1024 - jpeg.size(), 'x'));
+    CHECK(nfx::validCoverJpegEnvelope(large));
+    CHECK(!nfx::validCoverJpegEnvelope(large + '\0'));
+}
+
 static void regenerateCache()
 {
     QTemporaryDir tmp;
@@ -115,6 +130,7 @@ static void regenerateCache()
 int main()
 {
     checkIndex();
+    checkJpegEnvelope();
     regenerateCache();
     CHECK(nfx::isSideloadedEpub("file:///mnt/onboard/Books/Sample.EPUB"));
     CHECK(!nfx::isSideloadedEpub("file:///mnt/onboard/Sample.KEPUB.epub"));

@@ -96,6 +96,8 @@ Setter setId, setImageId;
 
 bool initializeRegeneration(const CoverMatcher &matches)
 {
+    if (matches(coverCode::imageId))
+        imageId = reinterpret_cast<decltype(imageId)>(dlsym(RTLD_DEFAULT, coverCode::imageId.symbol));
     if (!matches(coverCode::device) || !matches(coverCode::setId) || !matches(coverCode::setImageId)
         || !matches(gridPathSignature) || !matches(gridGeneratorSignature)) return false;
     setId = reinterpret_cast<Setter>(dlsym(RTLD_DEFAULT, coverCode::setId.symbol));
@@ -240,14 +242,22 @@ bool nfx::purgeMemoryImages()
 
 bool nfx::refreshCover(QObject *tile)
 {
-    if (!viewVolume || !tile->inherits("VolumePixmapView")
-        || tile->metaObject()->indexOfSlot("onImageLoaded(QString)") < 0) return false;
+    if (!viewVolume || !tile->inherits("VolumePixmapView")) return false;
     const auto *volume = viewVolume(tile);
     if (!volume) return false;
     const QString id = bookId(volume);
+    if (!isSideloadedEpub(id)) return true;
     // Nickel checks the ID again at delivery, in case the tile changed books.
-    return !isSideloadedEpub(id)
-        || QMetaObject::invokeMethod(tile, "onImageLoaded", Qt::QueuedConnection, Q_ARG(QString, id));
+    if (tile->inherits("ThreeBookVolumeView")) {
+        // The preview checks the image ID and role. A null image invalidates
+        // both pixmaps so the next paint requests the regenerated thumbnail.
+        if (!imageId || tile->metaObject()->indexOfSlot("onImageReady(QImage,QString,QString)") < 0) return false;
+        const QString key = imageId(volume);
+        return !key.isEmpty() && QMetaObject::invokeMethod(tile, "onImageReady", Qt::QueuedConnection,
+            Q_ARG(QImage, QImage()), Q_ARG(QString, key), Q_ARG(QString, QStringLiteral("N3_LIBRARY_FULL")));
+    }
+    return tile->metaObject()->indexOfSlot("onImageLoaded(QString)") >= 0
+        && QMetaObject::invokeMethod(tile, "onImageLoaded", Qt::QueuedConnection, Q_ARG(QString, id));
 }
 
 bool nfx_initialize_covers()

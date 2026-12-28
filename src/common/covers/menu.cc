@@ -154,14 +154,18 @@ bool refreshBooks(QWidget *library, QDialog *dialog)
             });
         }
     }
-    // Home keeps its current reads alive while My Books is open. Purging
-    // the shared cache leaves a separate decoded image in each tile.
+    // Home keeps decoded images in current reads and the My Books preview
+    // even after the shared cache is purged.
     auto *home = library->window()->findChild<QWidget *>("HomePageView");
     if (!home) return true;
     if (!home->inherits("HomePageView")) return false;
     bool refreshed = true;
     for (auto *tile : home->findChildren<QWidget *>()) {
         if (tile->inherits("BookCoverView") && !nfx::refreshCover(tile)) refreshed = false;
+        if (!tile->inherits("MyBooksHomeWidget")) continue;
+        for (auto *cover : tile->findChildren<QWidget *>()) {
+            if (cover->inherits("ThreeBookVolumeView") && !nfx::refreshCover(cover)) refreshed = false;
+        }
     }
     return refreshed;
 }
