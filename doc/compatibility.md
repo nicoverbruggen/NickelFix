@@ -50,7 +50,7 @@ These examples describe startup checks on representative firmware. They do not e
 | --- | --- |
 | Kobo 4.21.15015, 4.23.15548 | On Aura One, line layout can activate even though fast text shaping, real small caps and linked SVGs stay off. The grid, cover, wishlist, tap and Wi-Fi fixes stay off. |
 | Kobo 4.38.23684, 4.38.23697, 4.38.23828, 4.38.23852 | On the i.MX, Allwinner and MediaTek builds checked, the Wi-Fi log says `inline battery slot`. The tap, wishlist and three cover checks match. The grid setup fix stays off. |
-| Kobo 4.42.23033, 4.42.23291 | On Libra Colour and Clara Colour, the Wi-Fi log says `inline battery slot`. EPUB selection and thumbnail persistence activate. Cover fallback stays off because the metadata parser differs. |
+| Kobo 4.42.23291, 4.42.23303 | On Clara Colour (4.42.23291) and Libra Colour (4.42.23303), the Wi-Fi log says `inline battery slot`. EPUB selection and thumbnail persistence activate. Cover fallback stays off because the metadata parser differs. |
 | Kobo 4.45.23684, 4.45.23697 | On Clara Colour, Clara BW and Libra Colour, the Wi-Fi log says `resolved` for the separate function. This only establishes that NickelFix found the function. All three cover checks match. The grid setup fix stays off. |
 | Kobo 4.46.23836, 4.46.23852 | On Clara Colour, Clara BW and Libra Colour, the separate Wi-Fi function resolves and the grid setup fix activates. |
 | Kobo 5.18.270971, 6.0.276679, 6.0.279225, 6.1.286258 | The weight and drop-cap corrections and all three Kobo cover checks activate. |
