@@ -105,7 +105,9 @@ See the [grid checks](validation.md#my-books-grid-setup) for log messages and co
 
 ### Sideloaded EPUB covers
 
-On compatible Kobo firmware, NickelFix uses the embedded JPEG declared by the EPUB 3 `cover-image` property or the legacy `<meta name="cover">` tag. If both are present, they must agree (see the [limits](kobo-engineering.md#use-the-declared-epub-cover)).
+On compatible Kobo firmware, NickelFix uses the embedded JPEG or SVG declared by the EPUB 3 `cover-image` property or the legacy `<meta name="cover">` tag. If both are present, they must agree.
+
+NickelFix supports self-contained SVGs drawn with shapes and paths, including lettering drawn as paths. It skips covers that require fonts, linked images or other files. The firmware must include the SVG image plugin. See the [format and size limits](kobo-engineering.md#use-the-declared-epub-cover).
 
 If the EPUB worker, thumbnail writer, book ID or ZIP reader check fails, Nickel keeps its usual cover and the menu hides Regenerate EPUB covers. If only the manual writer or dialog checks fail, automatic cover selection still works. Rescan books has its own check.
 

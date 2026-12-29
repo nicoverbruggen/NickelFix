@@ -1,6 +1,8 @@
 #include "../src/common/covers/epub.h"
 #include "../src/common/covers/clear.h"
 #include <QBuffer>
+#include <QCoreApplication>
+#include <QImageReader>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -127,10 +129,65 @@ static void regenerateCache()
     for (const auto &path : keep) CHECK(contents(path) == "test");
 }
 
-int main()
+static void checkSvg()
 {
+    using nfx::CoverFormat;
+    const QByteArray shape = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 120">
+        <defs><path id="bar" d="M0 0h16v16H0z"/></defs>
+        <g id="mark"><use href="#bar" x="10"/></g>
+        <use href="#mark" y="40"/>
+    </svg>)";
+    const auto decode = [](const QByteArray &svg) { return nfx::decodeEpubCover(svg, CoverFormat::Svg); };
+    CHECK(nfx::decodeEpubCover(shape, CoverFormat::Jpeg).isNull());
+    CHECK(decode(QByteArray(shape).replace("#bar", "other.svg#bar")).isNull());
+    CHECK(decode(QByteArray(shape).replace("#bar", "#mark")).isNull());
+    CHECK(decode(QByteArray(shape).replace("#bar", "#missing")).isNull());
+    CHECK(decode(QByteArray(shape).replace("</svg>", "<image href='file:///cover.jpg'/></svg>")).isNull());
+    CHECK(decode(QByteArray(shape).replace("</svg>", "<script/></svg>")).isNull());
+    CHECK(decode(QByteArray(shape).replace("</svg>", "<g id='bar'/></svg>")).isNull());
+    CHECK(decode(QByteArray(shape).replace("80 120", "4200 120")).isNull());
+    CHECK(decode(QByteArray(shape).replace("80 120", "3000 3000")).isNull());
+    CHECK(decode("<!DOCTYPE svg>" + shape).isNull());
+    CHECK(decode(shape.left(shape.size() - 3)).isNull());
+    CHECK(decode(shape + QByteArray(512 * 1024, ' ')).isNull());
+    CHECK(decode("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 60'/>").isNull());
+
+    QByteArray nested = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 120'><rect id='a' width='8' height='9'/>";
+    for (char id = 'b'; id <= 'o'; ++id) {
+        const QByteArray use = QByteArray("<use href='#") + char(id - 1) + "'/>";
+        nested += QByteArray("<g id='") + id + "'>" + use + use + "</g>";
+    }
+    CHECK(decode(nested + "</svg>").isNull());
+
+    // The cross SDK can omit image plugins that are present on the reader.
+    if (!QImageReader::supportedImageFormats().contains("svg")) {
+        CHECK(decode(shape).isNull());
+        return;
+    }
+    const auto art = decode(shape);
+    CHECK(art.size() == QSize(80, 120));
+    CHECK(art.pixel(15, 5) == qRgb(0, 0, 0));
+    CHECK(art.pixel(15, 45) == qRgb(0, 0, 0));
+    CHECK(art.pixel(60, 90) == qRgb(255, 255, 255));
+    const auto old = QByteArray(shape).replace("<svg ", "<svg xmlns:xlink='http://www.w3.org/1999/xlink' ")
+                                      .replace(" href=", " xlink:href=");
+    CHECK(decode(old) == art);
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    checkSvg();
     checkIndex();
     checkJpegEnvelope();
+    if (QImageReader::supportedImageFormats().contains("jpeg")) {
+        QImage photo(48, 68, QImage::Format_RGB32);
+        photo.fill(Qt::red);
+        QBuffer jpeg;
+        CHECK(jpeg.open(QIODevice::WriteOnly) && photo.save(&jpeg, "JPEG"));
+        CHECK(nfx::decodeEpubCover(jpeg.data(), nfx::CoverFormat::Jpeg).size() == photo.size());
+        CHECK(nfx::decodeEpubCover(jpeg.data(), nfx::CoverFormat::Svg).isNull());
+    }
     regenerateCache();
     CHECK(nfx::isSideloadedEpub("file:///mnt/onboard/Books/Sample.EPUB"));
     CHECK(!nfx::isSideloadedEpub("file:///mnt/onboard/Sample.KEPUB.epub"));
@@ -166,7 +223,12 @@ int main()
     CHECK(nfx::epubCoverName(QByteArray(legacy).replace("image/jpeg", "image/png")).isEmpty());
     CHECK(nfx::epubCoverName(QByteArray(legacy).replace("images/", "../")).isEmpty());
     CHECK(nfx::epubCoverName(QByteArray(package).replace("content=\"art\"", "content=\"unknown\"")).isEmpty());
-    CHECK(nfx::epubCoverName(QByteArray(package).replace("image/jpeg", "image/svg+xml")).isEmpty());
+    const auto svg = QByteArray(package).replace("image/jpeg", "image/svg+xml").replace("front.jpg", "front.svg");
+    nfx::CoverFormat format = nfx::CoverFormat::Jpeg;
+    CHECK(nfx::epubCoverName(svg, &format) == "images/front.svg" && format == nfx::CoverFormat::Svg);
+    CHECK(nfx::epubCoverName(package, &format) == "images/front.jpg" && format == nfx::CoverFormat::Jpeg);
+    CHECK(nfx::epubCoverName(QByteArray(svg).replace(" properties=\"other  cover-image\"", "")) == "images/front.svg");
+    CHECK(nfx::epubCoverName(QByteArray(svg).replace("name=\"cover\"", "name=\"other\"")) == "images/front.svg");
     CHECK(nfx::epubCoverName(QByteArray(package).replace("</manifest>",
         "<item id='two' href='other.jpg' media-type='image/jpeg' properties='cover-image'/></manifest>")).isEmpty());
     for (const char *prefix : {"../", "/", "https://", "file://", "%2e%2e/", "dir/../"})

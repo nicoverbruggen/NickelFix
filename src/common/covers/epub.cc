@@ -3,14 +3,19 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QImageReader>
+#include <QPainter>
 #include <QSet>
+#include <QVector>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QtEndian>
 #include <dlfcn.h>
 #include <memory>
 
 namespace {
+constexpr int maxSvgBytes = 512 * 1024;
 constexpr int maxCoverBytes = 4 * 1024 * 1024;
 
 // Nickel already uses libzip. Open a separate read-only handle on the
@@ -98,7 +103,7 @@ QString nfx::epubPackageName(const QByteArray &data)
     return xml.hasError() ? QString() : path;
 }
 
-QString nfx::epubCoverName(const QByteArray &data)
+QString nfx::epubCoverName(const QByteArray &data, CoverFormat *format)
 {
     QXmlStreamReader xml(data);
     QString href, legacy;
@@ -139,7 +144,10 @@ QString nfx::epubCoverName(const QByteArray &data)
         const bool marked = attrs.value(QLatin1String("properties")).toString().simplified().split(' ').contains("cover-image");
         if (!marked && id != legacy) continue;
         if (!legacy.isEmpty() && id != legacy) return {};
-        if (!href.isEmpty() || attrs.value(QLatin1String("media-type")) != QLatin1String("image/jpeg")) return {};
+        if (!href.isEmpty()) return {};
+        const auto type = attrs.value(QLatin1String("media-type"));
+        if (type != QLatin1String("image/jpeg") && type != QLatin1String("image/svg+xml")) return {};
+        if (format) *format = type == QLatin1String("image/jpeg") ? CoverFormat::Jpeg : CoverFormat::Svg;
         href = attrs.value(QLatin1String("href")).toString();
         if (!localName(href)) return {};
     }
@@ -187,16 +195,123 @@ QImage nfx::epubCover(const QString &bookId)
     if (!zip) return {};
     const QString opf = epubPackageName(readFile(zip.get(), "META-INF/container.xml", 16384));
     if (opf.isEmpty()) return {};
-    const QString href = epubCoverName(readFile(zip.get(), opf, 512 * 1024));
+    CoverFormat format = CoverFormat::Jpeg;
+    const QString href = epubCoverName(readFile(zip.get(), opf, 512 * 1024), &format);
     if (href.isEmpty()) return {};
-    QByteArray data = readFile(zip.get(), opf.left(opf.lastIndexOf('/') + 1) + href, maxCoverBytes);
-    if (!validCoverJpegEnvelope(data)) return {};
+    const int limit = format == CoverFormat::Svg ? maxSvgBytes : maxCoverBytes;
+    return decodeEpubCover(readFile(zip.get(), opf.left(opf.lastIndexOf('/') + 1) + href, limit), format);
+}
+
+namespace {
+// Only pass self-contained vector shapes to the firmware plugin. Older Qt
+// expects xlink:href even when the book uses the SVG 2 spelling, href.
+QByteArray standaloneSvg(const QByteArray &data)
+{
+    if (data.isEmpty() || data.size() > maxSvgBytes) return {};
+    const QLatin1String svg("http://www.w3.org/2000/svg");
+    const QLatin1String xlink("http://www.w3.org/1999/xlink");
+    static const QSet<QString> elements{
+        "defs", "g", "path", "rect", "circle", "ellipse", "line", "polygon", "polyline", "use", "title", "desc"
+    };
+    constexpr int maxCost = 8192;
+    constexpr int maxDepth = 32;
+    struct Group {
+        QString id;
+        int cost = 1; // One unit per element plus one per 64 attribute characters.
+        int depth = 1;
+    };
+    QVector<Group> stack;
+    QHash<QString, Group> closed;
+    QXmlStreamReader xml(data);
+    QByteArray result;
+    QXmlStreamWriter out(&result);
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isDTD() || xml.isProcessingInstruction()) return {};
+        if (xml.isEndElement()) {
+            const auto group = stack.takeLast();
+            if (!group.id.isEmpty()) {
+                if (closed.contains(group.id)) return {};
+                closed.insert(group.id, group);
+            }
+            if (!stack.isEmpty()) {
+                auto &parent = stack.last();
+                parent.cost += group.cost;
+                parent.depth = qMax(parent.depth, group.depth + 1);
+                if (parent.cost > maxCost || parent.depth > maxDepth) return {};
+            }
+            out.writeEndElement();
+        }
+        if (!xml.isStartElement()) continue;
+        const QString name = xml.name().toString();
+        if (xml.namespaceUri() != svg || stack.size() >= maxDepth) return {};
+        if (stack.isEmpty() ? name != "svg" : !elements.contains(name)) return {};
+        out.writeStartElement(name);
+        if (stack.isEmpty()) {
+            out.writeDefaultNamespace(svg);
+            out.writeNamespace(xlink, "xlink");
+        }
+        Group group;
+        bool linked = false;
+        for (const auto &attr : xml.attributes()) {
+            const QString key = attr.name().toString();
+            const QString value = attr.value().toString();
+            group.cost += value.size() / 64;
+            if (key == "href") {
+                if (name != "use" || linked || !value.startsWith('#')
+                    || (!attr.namespaceUri().isEmpty() && attr.namespaceUri() != xlink)) return {};
+                // Only completed targets can be reused. Charge each copy to
+                // its parent so nested groups cannot expand without a bound.
+                const auto target = closed.constFind(value.mid(1));
+                if (target == closed.constEnd()) return {};
+                group.cost += target->cost;
+                group.depth += target->depth;
+                linked = true;
+                out.writeAttribute("xlink:href", value);
+            } else {
+                if (!attr.namespaceUri().isEmpty() || value.contains("url(", Qt::CaseInsensitive)) return {};
+                if (key == "id") group.id = value;
+                out.writeAttribute(key, value);
+            }
+        }
+        if ((name == "use" && !linked) || group.cost > maxCost) return {};
+        stack.append(group);
+    }
+    return xml.hasError() ? QByteArray() : result;
+}
+
+// Qt can accept an empty drawing. Never replace a cached cover with it.
+bool visibleArtwork(const QImage &image)
+{
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            if (qAlpha(image.pixel(x, y))) return true;
+    return false;
+}
+}
+
+QImage nfx::decodeEpubCover(QByteArray data, CoverFormat format)
+{
+    const bool svg = format == CoverFormat::Svg;
+    if (svg) {
+        data = standaloneSvg(data);
+        if (data.isEmpty()) return {};
+    } else if (!validCoverJpegEnvelope(data)) return {};
     QBuffer buffer(&data);
     buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer, "jpeg");
+    QImageReader reader(&buffer, svg ? "svg" : "jpeg");
     reader.setAutoDetectImageFormat(false);
     const QSize size = reader.size();
     if (size.isEmpty() || size.width() > 4096 || size.height() > 4096
         || qint64(size.width()) * size.height() > 8 * 1024 * 1024) return {};
-    return reader.read();
+    auto image = reader.read();
+    if (!svg || image.isNull() || !image.hasAlphaChannel()) return image;
+
+    if (!visibleArtwork(image)) return {};
+    // Nickel writes JPEGs. Put white behind the artwork in the same buffer.
+    QPainter painter(&image);
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationOver);
+    painter.fillRect(image.rect(), Qt::white);
+    painter.end();
+    return image;
 }

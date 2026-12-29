@@ -34,7 +34,7 @@ Create `.adds/nickel-fix/uninstall-now`, or delete `.adds/nickel-fix/uninstall`,
 
 #### Sideloaded EPUB covers
 
-Nickel sometimes uses the first page of an EPUB as its cover, giving you a plain title page or a small image surrounded by white space. On compatible firmware, NickelFix reads the cover image embedded in the EPUB instead, supporting both modern EPUB 3 and older cover metadata (see [details and limits](doc/configuration.md#sideloaded-epub-covers)).
+Nickel sometimes uses the first page of an EPUB as its cover, giving you a plain title page or a small image surrounded by white space. On compatible firmware, NickelFix can use the book’s embedded JPEG or SVG cover instead. It recognizes both EPUB 3 and older cover metadata. See [supported covers and limits](doc/configuration.md#sideloaded-epub-covers).
 
 New books use the cover automatically. To refresh existing sideloaded EPUBs on internal storage, open **My Books → Books → ⋯ → Regenerate EPUB covers**. This can take a while. You can use the reader again when the progress dialog closes. Cancel stops the pass and keeps completed covers. Your books, KEPUBs, purchases and library loans stay untouched.
 
