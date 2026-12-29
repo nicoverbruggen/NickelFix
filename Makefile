@@ -26,6 +26,7 @@ override KOBOROOT += res/qt5-retired/typefix-plugin-failsafe:/usr/local/Kobo/ima
 override KOBOROOT += res/qt5-retired/typefix-root-failsafe:/usr/local/Kobo/libnickeltypefix.so.failsafe
 else
 override SOURCES += src/nickel-qt6/plugin.cc src/nickel-qt6/install.c $(NICKELHOOK)resources.c
+override SOURCES += src/nickel-qt6/frontlight.cc src/nickel-qt6/frontlight_call.cc
 override GENERATED += src/nickel-qt6/embedded_resources.h
 PUBLIC_READER := src/nickel-qt6/reader
 override SOURCES += $(PUBLIC_READER)/reader.cc $(PUBLIC_READER)/assets.cc $(PUBLIC_READER)/csm_preview.cc

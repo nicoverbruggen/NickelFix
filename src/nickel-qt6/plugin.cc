@@ -4,10 +4,11 @@
 #include <NickelHook.h>
 #include "config.h"
 #include "reader/reader.h"
+#include "frontlight.h"
 #include "util.h"
 #include <unistd.h>
 
-extern "C" const char *const ntf_default_config = "# NickelFix6 settings.\nnf_enabled:1\nnf_epub_cover:1\nnf_cover_persist:1\nnf_cover_fallback:1\nnf_reader_weight:1\nnf_no_hinting:1\nntf_dropcap_fix:1\nnf_advanced_font_preview:1\nnf_font_menu_preview:1\nntf_log:0\n";
+extern "C" const char *const ntf_default_config = "# NickelFix6 settings.\nnf_enabled:1\nnf_p365_frontlight:1\nnf_epub_cover:1\nnf_cover_persist:1\nnf_cover_fallback:1\nnf_reader_weight:1\nnf_no_hinting:1\nntf_dropcap_fix:1\nnf_advanced_font_preview:1\nnf_font_menu_preview:1\nntf_log:0\n";
 extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "ntf_dropcap_fix", "1", "correct inflated first-line spacing from inline drop caps" },
     { "nf_no_hinting", "1", "disable font hinting in WebEngine" },
@@ -17,6 +18,7 @@ extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "nf_epub_cover", "1", "use the declared JPEG cover for sideloaded EPUBs" },
     { "nf_cover_persist", "1", "save downloaded library grid thumbnails" },
     { "nf_cover_fallback", "1", "retain the previous cover when its replacement is unavailable" },
+    { "nf_p365_frontlight", "1", "keep the P365 frontlight steady at maximum brightness" },
     { "nf_enabled", "1", "enable NickelFix" },
     { "ntf_log", "0", "verbose logging" },
     { nullptr, nullptr, nullptr }
@@ -26,6 +28,7 @@ static int initialize() {
     if (!nfx::writeManifest(NTF_CONFIG_DIR, "/usr/local/Kobo/libnickelfix.so.failsafe", NH_VERSION))
         NTF_LOG("Cannot update mod.manifest for NickelModManager.");
     if (!nfx_initialize_covers()) return -1;
+    if (!nfx_initialize_frontlight()) return -1;
     nfx_initialize_reader();
     NTF_LOG("NickelFix6 %s loaded.", NH_VERSION);
     return 0;

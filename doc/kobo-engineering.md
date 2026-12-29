@@ -16,7 +16,7 @@ The Qt6 issues come first to make them easier to consider for current firmware w
 
 | Generation | Issues | Implementation |
 | --- | --- | --- |
-| [Qt6](#qt6) | Reader weight and font previews; EPUB cover regeneration; loss of offline covers after metadata changes | `src/nickel-qt6/reader`, `src/common/covers` |
+| [Qt6](#qt6) | Clara BW frontlight, reader weight and font previews, EPUB cover regeneration, loss of offline covers after metadata changes | `src/nickel-qt6/frontlight.cc`, `src/nickel-qt6/reader`, `src/common/covers` |
 | [Qt5](#construct-my-books-tiles-in-the-grid) | Repeated styling during My Books grid setup | `src/nickel-qt5/library` |
 | [Qt5](#qt5) | Wishlist cleanup requests; idle tap timers; Wi-Fi idle timeout; KEPUB typography, SVG images and chapter loading; sideloaded EPUB covers; cover identity changes | `src/nickel-qt5/sync`, `input`, `connectivity`, `kepub-reader`, `covers`, and `src/common/covers` |
 
@@ -25,6 +25,22 @@ The intended scope is Nickel-based Kobo and Tolino devices. Shared branding or h
 The source-level proposals below are recommendations. The mod works without Nickel source access, so its binary hooks and object-layout checks should not be copied into a source integration. Implement the correction in the owning subsystem instead.
 
 ## Qt6
+
+### Keep the Clara BW frontlight steady at maximum brightness
+
+#### Problem
+
+On [affected P365 kernels](compatibility.md#clara-bw-frontlight), the LM3697 driver uses a positive brightness percentage directly as an index into each of two 100-entry arrays. Each color row contains 844 bytes. The cool and warm tables start at offsets 36 and 236. At 100%, the driver reads offsets 236 and 436 instead of 234 and 434. The first is the start of the warm table and the second is past its end. The light can change color or go out. Both accesses are still within the row.
+
+#### NickelFix workaround
+
+At 99%, the affected driver reads the last calibrated pair. NickelFix6 sends 99 only when Nickel requests 100. This leaves the rest of the curve and the separate off command unchanged. Nickel still saves and displays 100. The first step down selects 99 and uses the same physical level.
+
+Immediate changes and animated steps reach `WhiteFrontLightChannel::setValue`. The [frontlight check](../src/nickel-qt6/frontlight.cc) verifies this function through its cached value update, including the calls that obtain the device handle and send the command. NickelFix hooks only the `libnickel` import of `ioctl`. Its ARM forwarding code requires the exact return address of that call, request `0xf1` and a scalar value of 100. It changes the outgoing argument in `r2` and keeps the logical value in `r4`. Other callers retain their arguments. Nickel handles failures as usual.
+
+#### Suggested driver correction
+
+Handle zero separately. Validate percentages from 1 through 100 and subtract one before indexing either table. Check every color row at both ends of the range. Recheck the driver and Nickel command before adding a new kernel build to NickelFix.
 
 ### Preserve font faces while adjusting stroke weight
 

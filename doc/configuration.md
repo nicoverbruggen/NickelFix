@@ -20,6 +20,7 @@ NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModMa
 | `nf_wifi_idle:0` | NickelFix4 | Disable the Qt5 Wi-Fi idle timeout correction. |
 | `nf_tap_idle:0` | NickelFix4 | Restore the stock Qt5 tap timer. |
 | `nf_sync_prices:0` | NickelFix4 | Disable the Qt5 wishlist cleanup correction. |
+| `nf_p365_frontlight:0` | NickelFix6 | Restore the stock maximum brightness command on [affected Clara BW readers](compatibility.md#clara-bw-frontlight). |
 | `nf_no_hinting:0` | NickelFix6 | Restore stock Qt WebEngine font hinting independently of reader weight. |
 | `nf_reader_weight:0` | NickelFix6 | Restore the stock Qt6 reader weight slider. |
 | `nf_advanced_font_preview:0` | NickelFix6 | Keep the stock Qt6 advanced weight preview (only applies when `nf_reader_weight` is active). |

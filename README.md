@@ -83,6 +83,7 @@ NickelFix4 draws linked SVGs at their displayed size so fine lines stay sharp wh
 
 ### NickelFix6 (Kobo/Tolino 5.x–6.x / Qt6)
 
+- On affected Kobo Clara BW (P365) readers, the frontlight can turn yellow or go dark at 100%. NickelFix6 keeps the slider at 100% and sends the driver the last calibrated brightness level. See [affected builds](doc/compatibility.md#clara-bw-frontlight).
 - **Reader weight and font previews:** Makes the Weight slider thicken text smoothly without switching to a bold font (keeping bold and italic text in the book intact), updates the Before/After preview to match, and fixes font previews in the font menu.
 - **Typography:** Disables font hinting in the book reader for cleaner text (leaving menus untouched) and fixes uneven first-line spacing around large drop caps.
 

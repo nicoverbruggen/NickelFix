@@ -30,11 +30,23 @@ Find your firmware line below, then check the requirements for the fix. The [sta
 | Wishlist cleanup | Kobo 4.x | Requires matching cleanup, wishlist and price lookup functions. Ordinary price requests stay active. |
 | Idle tap timers | Kobo 4.x | Requires the Qt5 gesture recognizer and timer implementation. |
 | My Books grid setup | Kobo 4.x | Only applies to the matching Qt5 cover grid. List view is unchanged. |
+| Maximum frontlight brightness | Kobo Clara BW P365 only | Requires a [known affected kernel](#clara-bw-frontlight) and the matching white-channel command. |
 | Reader weight | Kobo 5.x and 6.x, Nickel-based Tolino 5.x | Requires matching reader styles and settings hooks. |
 | Advanced weight preview and font menu | Kobo 5.x and 6.x, Nickel-based Tolino 5.x | Both need access to the reader fonts. Only the advanced preview depends on the weight correction. |
 | Font hinting in WebEngine | Kobo 5.x and 6.x, Nickel-based Tolino 5.x | Requires the font configuration and settings hooks. Independent of reader weight. |
 
 On Qt6, NickelFix skips all three Kobo cover fixes and the regeneration action if `PRODUCT` is empty or contains `Tolino`. A Tolino book has a single cover file keyed by its UUID. It lacks the three Kobo thumbnail sizes.
+
+## Clara BW frontlight
+
+NickelFix6 checks the P365 hardware UUID ending in `0395` and the full running kernel build. The earlier N365 (391), Tolino readers, 4.x kernels and unknown builds retain stock behavior. The firmware versions identify the packages that contain these kernels. The firmware version alone does not enable the fix.
+
+| Kobo package | P365 kernel build (`uname -v`) |
+| --- | --- |
+| 5.18.270971 | `#1 SMP PREEMPT 1a9262a-20260430T082446-B0612074623` |
+| 6.0.276679 | `#1 SMP PREEMPT f2bdeab-20260707T105829-B0924165712` |
+| 6.0.279225 | `#1 SMP PREEMPT f2bdeab-20260707T105829-B1015214820` |
+| 6.1.286258 | `#1 SMP PREEMPT f2bdeab-20260707T105829-B1031115124` |
 
 ## Radio behavior
 

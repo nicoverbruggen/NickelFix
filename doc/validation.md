@@ -62,6 +62,14 @@ On MediaTek firmware 4, boot with Bluetooth off and Wi-Fi on. Let the idle watch
 
 Repeat from a cold boot with Wi-Fi off. Test the first toggle from Home, after closing a book and after sleep and wake. Check discovery and an active connection with NickelFix alone, then with other installed mods. On a BlueZ reader, check the initial service state and confirm that a status query leaves it unchanged. On a reader without Bluetooth, confirm that a missing adapter does not block the ordinary Wi-Fi idle check. With the Qt6 package, compare stock radio behavior before and after installation.
 
+## Clara BW frontlight
+
+Use an [affected P365 build](compatibility.md#clara-bw-frontlight) and compare `uname -v` with the startup decision in `nickel-fix.log`. Repeat with `nf_p365_frontlight:0`, with the fix enabled and with `nf_enabled:0`. Restart after each change. Check an N365 and an unknown build as controls. A missing hardware ID, a changed command or a different call target must leave this fix inactive.
+
+Turn off automatic warmth. At minimum warmth and again with some warmth selected, use Nickel’s brightness panel to step from 98% through 100% and back down. Check the displayed value, the white-channel command and the light itself. With the fix active, expect commands 98, 99, 99, 99, 98. Confirm the color stays steady, the slider reaches 100% and the first decrement selects 99%. The next decrement should dim the light. Check off and minimum brightness separately.
+
+Repeat with an animated change and cancel it partway through. At 100%, check sleep and wake, then restart. Verify the saved level, the restored level and the first step down. Repeat with other reader mods enabled. An existing 99% command must stay at 99%. Command traces cannot establish physical light output.
+
 ## Linked SVG images
 
 Open the [compass fixture](reader-fixtures.md#linked-svg-images) with `ntf_svg_images:0`, then restart with `ntf_svg_images:1`. The first compass should sharpen to match the next two. The data URL, inline SVG and striped PNG should stay unchanged.

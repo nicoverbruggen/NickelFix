@@ -57,6 +57,13 @@ add_executable(retired_typefix retired_typefix_test.cc)
 target_include_directories(retired_typefix PRIVATE ../src/nickel-qt5/kepub-reader)
 add_test(NAME retired_typefix COMMAND retired_typefix)
 
+add_executable(frontlight frontlight_test.cc)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm(v[0-9].*)?$")
+    target_sources(frontlight PRIVATE ../src/nickel-qt6/frontlight_call.cc)
+endif()
+target_link_libraries(frontlight PRIVATE Qt6::Core)
+add_test(NAME frontlight COMMAND frontlight)
+
 add_executable(firmware_guards firmware_guards_test.cc ../src/common/compat/memory.cc)
 target_include_directories(firmware_guards PRIVATE ../src/nickel-qt5 ../src/nickel-qt5/kepub-reader)
 target_link_libraries(firmware_guards PRIVATE Qt6::Core ${CMAKE_DL_LIBS})

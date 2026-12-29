@@ -53,6 +53,10 @@ def check(package, qt, readelf):
         raise ValueError('Qt5 must enable wishlist cleanup suppression and the on-demand tap timer by default')
     if qt == 5 and b'\nntf_svg_images:1\n' not in data:
         raise ValueError('Qt5 must enable linked SVG rendering by default')
+    if qt == 6 and b'\nnf_p365_frontlight:1\n' not in data:
+        raise ValueError('Qt6 must enable the guarded P365 frontlight fix by default')
+    if qt == 5 and b'nf_p365_frontlight' in data:
+        raise ValueError('P365 frontlight option found in Qt5 package')
     if qt == 6 and b'ntf_svg_images' in data:
         raise ValueError('Qt5 SVG option found in Qt6 package')
     if qt == 5 and b'\nnf_book_grid:1\n' not in data:
