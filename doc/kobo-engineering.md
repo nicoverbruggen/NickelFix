@@ -358,8 +358,27 @@ Kobo can remove these binary workarounds by implementing the corrections in the 
 
 Use the [validation guide](validation.md) for regression tests and device acceptance. The [renderer analysis](kepub-reader.md) explains the Qt5 layout and text fixes.
 
-## Experimental standby timing on HWTCON
+## Experimental standby timing
 
-The Qt 5 and Qt 6 prototypes are opt-in. The [compatibility guard](compatibility.md) checks the model, framebuffer, firmware and local PowerManager code. The constructor stores TimerFactory's repeating QTimer at byte 40. The setter and eligibility check use byte 44 for deep suspend. Compare the timer against the factory's live Qt children and require the expected thread, type and interval before installing an event filter.
+The Qt 5 and Qt 6 prototypes are opt-in. The [compatibility guard](compatibility.md) checks the model, display driver, firmware and local PowerManager code. The constructor stores TimerFactory's repeating QTimer at byte 40. The setter and eligibility check use byte 44 for deep suspend. Compare the timer against the factory's live Qt children and require the expected thread, type and interval before installing an event filter.
 
-On a successful HWTCON submission, record boot time in memory. Regular 3-second standby polls can arrive before the display has finished powering down and the XON signal has settled. For a submission age from 2900 through 5799 ms, postpone the timer event until 5800 ms using a precise single shot. The lower bound allows 100 ms between Qt’s update request and the actual submission. The precise timer stays shorter than one native poll period. Both bounds are experimental. Leave earlier polls and deep sleep alone. Discard stale events after a new update or if the timer is stopped or replaced. Deliver through the original timer so Nickel checks inactivity, permissions and wake alarms at delivery. No kernel settings change.
+### MediaTek feedback
+
+The [published HWTCON kernel](https://github.com/kobolabs/Kobo-Reader/tree/master/hw/mt8113-libraC_vision7) starts power-down after controller idle. The XON timer starts at power-off. The suspend callback rejects a pending timer or a signal that changed in the last 60 ms. The framebuffer ioctl exposes a configured delay. It provides no live XON countdown.
+
+At startup read HWTCON_GET_PWRDOWN_DELAY and the big-endian day delay from the device tree. Add the power-down delay, XON delay rounded up to milliseconds and 60 ms settling time. Add an initial 890 ms estimate for submission to idle and scheduling. For example, 500 + 4350 + 60 + 890 gives 5800 ms. This is a day-mode estimate even when the waveform changes. Missing or out-of-range data retains the original fixed 5800 ms trial.
+
+Record successful display submissions in boot time. Defer a regular poll only from age 2900 ms until the target. The lower bound allows 100 ms of skew between Qt and submission. A precise single shot delivers the original event, preserving Nickel’s inactivity, permission and wake-alarm checks. Leave deep sleep alone.
+
+For a deferred poll delivered within 50 ms of its deadline, compare boot and monotonic clock deltas across synchronous delivery. At least one second asleep counts as a success. Otherwise check at most 128 new records via a private nonblocking /dev/kmsg cursor for an explicit HWTCON XON refusal between suspend entry and exit. Ignore ambiguous outcomes. With no cursor the trial cannot learn. No polling thread or extra suspend request is needed.
+
+After six qualifying sleeps reduce the allowance by 50 ms down to 400 ms. An explicit XON refusal adds 150 ms and raises the session floor to the revised target. Cap the target at 5880 ms to keep each deferral below three seconds. Only target changes and startup settings are logged. Restarting Nickel resets the estimate. These bounds are experimental. The trial observes all qualifying screen updates, including menus. It does not identify individual page turns.
+
+### Qt update timing
+
+On 4.38.23852 the PowerManager event filter stores the wall-clock time of each Qt UpdateRequest at byte 24. Check the filter code before reading that field. Use the same clock as Nickel and skip the display submission hook on both of these platforms.
+
+- On Libra 2, Nickel will refuse a regular poll before the last update reaches 3000 ms. For ages of 100–2999 ms, deliver that poll at 3050 ms to avoid waiting a full extra period. After six confirmed sleeps reduce the 50 ms allowance to 5 ms. Leave already eligible polls alone. Never retry a listener veto.
+- On the original Elipsa, the [SY7636 driver](https://github.com/kobolabs/b300-elipsa) can refuse suspend while its XON timer is pending. The 2750 ms day delay starts at VCOM disable, after display work. Add a nominal 500 ms power-down delay and a 1200 ms allowance for display work to the day delay. Start at 4450 ms and subtract 50 ms per six confirmed sleeps down to 4050 ms. Defer only when the target is at most 2950 ms away. If the debugfs counters are unavailable at startup or a single new failure names 1-0062 during a deferred attempt, use the fixed trial for the session (deliver at 5800 ms for ages 3000–5799 ms). A named device failure does not establish XON as its cause. The Qt timestamp only approximates display timing. Validate this margin against kernel counters.
+
+Both paths discard a pending delivery if the update timestamp changes, the timer stops or changes ID, deep sleep starts or the clock falls behind the target. Nickel retains its normal recurring timer.

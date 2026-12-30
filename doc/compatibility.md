@@ -90,4 +90,12 @@ Use these examples to reproduce a particular behavior in the [engineering guide]
 
 ## Standby timing prototype
 
-The opt-in trial accepts Libra Colour (390), Clara BW (391) and Clara Colour (393) with the HWTCON framebuffer on 4.46.23852 (Qt 5) or 6.1.286258 (Qt 6). Hardware activation has been checked on Clara BW with Qt 5 and Clara Colour with Qt 6. The Libra Colour and the remaining firmware combinations still need hardware validation. It requires the checked PowerManager methods, TimerFactory instance and matching live timer. It stays off on other targets. The timing window has no general compatibility guarantee.
+The package supports more devices than the opt-in standby trial. The trial requires a matching model, display driver, firmware, PowerManager code, TimerFactory instance and live timer. It stays off on other targets.
+
+| Hardware | Firmware | Timing reference |
+|---|---|---|
+| MediaTek HWTCON, Libra Colour (390), Clara BW (391), Clara Colour (393) | 4.46.23852 or 6.1.286258 | Last successful display submission |
+| NXP i.MX6SLL, Libra 2 (388), mxc_epdc_fb on 4.1.15 | 4.38.23852 | Last Qt update request |
+| Allwinner, original Elipsa (387), SY7636 on 4.9.56 with 2750 ms day delay | 4.38.23852 | Last Qt update request |
+
+Hardware activation has been checked on Clara BW with Qt 5 and Clara Colour with Qt 6. Other combinations require separate validation. Sharing a processor or firmware does not establish equivalent suspend behavior. [Kobo’s hardware sources](https://github.com/kobolabs/Kobo-Reader/tree/master/hw) include separate trees for Clara 2E and Elipsa 2E, older i.MX507/508 and i.MX6SL devices and the i.MX6ULL Nia. The trial excludes those models, Sage and Tolino devices.

@@ -8,6 +8,62 @@ static void check(bool passed) { if (!passed) std::abort(); }
 
 int main(int argc, char **argv)
 {
+    using Mode = nfx::StandbyMode;
+    const auto Hwtcon = Mode::Hwtcon;
+    check(nfx::standbyDelay(Mode::Libra2, 99) == 0);
+    check(nfx::standbyDelay(Mode::Libra2, 100) == 2950);
+    check(nfx::standbyDelay(Mode::Libra2, 2999) == 51);
+    check(nfx::standbyDelay(Mode::Libra2, 3000) == 0);
+    check(nfx::standbyDelay(Mode::Elipsa, 2849) == 0);
+    check(nfx::standbyDelay(Mode::Elipsa, 3000) == 2800);
+    check(nfx::standbyDelay(Mode::Elipsa, 5800) == 0);
+    using nfx::Outcome;
+    auto libra = nfx::StandbyTiming::libra2();
+    auto panel = nfx::StandbyTiming::elipsa(2750000);
+    check(!nfx::StandbyTiming::elipsa(0).adaptive);
+    check(nfx::standbyDelay(Mode::Elipsa, 1499, panel.target) == 0);
+    check(nfx::standbyDelay(Mode::Elipsa, 1500, panel.target) == 2950);
+    for (int i = 0; i < 6; ++i) {
+        libra.observe(Outcome::Slept);
+        panel.observe(Outcome::Slept);
+    }
+    check(libra.target == 3005 && panel.target == 4400);
+    check(nfx::standbyDelay(Mode::Libra2, 2999, libra.target) == 6);
+    nfx::PanelStats prior, after;
+    prior.failures = 1;
+    after.failures = 2;
+    check(prior.compare(after) == Outcome::Unknown);
+    after.panel = true;
+    check(after.compare(after) == Outcome::Unknown);
+    panel.observe(prior.compare(after));
+    check(panel.target == 5800 && !panel.adaptive);
+    auto timing = nfx::StandbyTiming::hwtcon(500, 4350000);
+    check(timing.adaptive && timing.target == 5800 && timing.floor == 5310);
+    check(nfx::StandbyTiming::hwtcon(450, 4350001).target == 5751);
+    check(!nfx::StandbyTiming::hwtcon(-1, 4350000).adaptive);
+    check(!nfx::StandbyTiming::hwtcon(500, 0).adaptive);
+    check(!nfx::StandbyTiming::hwtcon(500, 5000000).adaptive);
+    for (int i = 0; i < 5; ++i) timing.observe(Outcome::Slept);
+    timing.observe(Outcome::Unknown);
+    check(timing.target == 5800);
+    timing.observe(Outcome::Slept);
+    check(timing.target == 5750);
+    for (int i = 0; i < 90; ++i) timing.observe(Outcome::Slept);
+    check(timing.target == 5310);
+    timing.observe(Outcome::XonBlocked);
+    check(timing.target == 5460);
+    for (int i = 0; i < 12; ++i) timing.observe(Outcome::Slept);
+    check(timing.target == 5460);
+    for (int i = 0; i < 8; ++i) timing.observe(Outcome::XonBlocked);
+    check(nfx::standbyDelay(Hwtcon, 2900, timing.target) == 2980);
+    nfx::SuspendEvidence evidence;
+    evidence.consume("hwtcon_fb_suspend xon off timer pending");
+    evidence.consume("PM: suspend entry");
+    evidence.consume("battery failed");
+    check(evidence.consume("PM: suspend exit") == Outcome::Unknown);
+    evidence.consume("PM: suspend entry");
+    evidence.consume("hwtcon_fb_suspend waiting for xon stable");
+    check(evidence.consume("PM: suspend exit") == Outcome::XonBlocked);
     QCoreApplication app(argc, argv);
     check(nfx::standbyModel("00000000-0000-0000-0000-000000000390"));
     check(nfx::standbyModel("00000000-0000-0000-0000-000000000391"));
@@ -20,8 +76,8 @@ int main(int argc, char **argv)
     poll.start(3000);
     int calls = 0;
     QObject::connect(&poll, &QTimer::timeout, [&] { ++calls; });
-    nfx::StandbyTrial filter(&manager, &poll, [] { return now; },
-        [] { return submitted; }, [](const QObject *) { return deep; });
+    nfx::StandbyTrial filter(&manager, &poll, nfx::StandbyMode::Hwtcon, [] { return now; },
+        [](const QObject *) { return submitted; }, [](const QObject *) { return deep; });
     auto tick = [&] {
         QTimerEvent event(poll.timerId());
         QCoreApplication::sendEvent(&poll, &event);
@@ -32,10 +88,10 @@ int main(int argc, char **argv)
         QTimer::singleShot(100, &loop, &QEventLoop::quit);
         loop.exec();
     };
-    check(nfx::standbyDelay(2899) == 0 && nfx::standbyDelay(2900) == 2900);
-    check(nfx::standbyDelay(3086) == 2714 && nfx::standbyDelay(3233) == 2567);
-    check(nfx::standbyDelay(4000) == 1800 && nfx::standbyDelay(5799) == 1);
-    check(nfx::standbyDelay(4762) == 1038 && nfx::standbyDelay(5800) == 0);
+    check(nfx::standbyDelay(Hwtcon, 2899) == 0 && nfx::standbyDelay(Hwtcon, 2900) == 2900);
+    check(nfx::standbyDelay(Hwtcon, 3086) == 2714 && nfx::standbyDelay(Hwtcon, 3233) == 2567);
+    check(nfx::standbyDelay(Hwtcon, 4000) == 1800 && nfx::standbyDelay(Hwtcon, 5799) == 1);
+    check(nfx::standbyDelay(Hwtcon, 4762) == 1038 && nfx::standbyDelay(Hwtcon, 5800) == 0);
     tick();
     submitted = now - 5853;
     tick();
@@ -63,6 +119,24 @@ int main(int argc, char **argv)
     poll.stop();
     settle();
     check(calls == 4);
+
+    {
+        QTimer displayPoll;
+        displayPoll.start(3000);
+        static int revised = 0;
+        nfx::StandbyTrial adaptive(&manager, &displayPoll, Hwtcon, [] { return now; },
+            [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
+            nfx::StandbyTiming::hwtcon(500, 4350000), []() -> qint64 { return 0; },
+            [](qint64) { return Outcome::XonBlocked; }, [](int, int target) { revised = target; });
+        submitted = now - 5780;
+        QTimerEvent event(displayPoll.timerId());
+        QCoreApplication::sendEvent(&displayPoll, &event);
+        now += 20;
+        QEventLoop wait;
+        QTimer::singleShot(100, &wait, &QEventLoop::quit);
+        wait.exec();
+        check(revised == 5880);
+    }
 
     // Reproduce an eligible first poll just past Nickel's 3 s gate.
     poll.start(3000);
