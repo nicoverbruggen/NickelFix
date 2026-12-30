@@ -1515,6 +1515,7 @@ static bool ntf_uninstall() {
     ok = ntf_del(NTF_CONFIG_DIR "/nickel-fix.log.old") && ok;
     ok = ntf_del(NTF_CONFIG_DIR "/disabled-by-safety") && ok;
     ok = ntf_del(NTF_BOOT_CRUMB) && ok;
+    ok = ntf_del(NTF_CONFIG_DIR "/standby-trial") && ok;
     ok = ntf_del(NTF_CONFIG_DIR "/uninstall-now") && ok;
     ok = ntf_del(NTF_CONFIG_DIR "/uninstall") && ok;
     if (access(NTF_CONFIG_DIR, F_OK) == 0) ok = nh_delete_dir(NTF_CONFIG_DIR) && ok;

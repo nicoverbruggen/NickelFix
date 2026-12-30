@@ -87,3 +87,7 @@ Use these examples to reproduce a particular behavior in the [engineering guide]
 | Shared radio watchdog | Libra 2 on 4.38.23697 and 4.38.23852 checks both intervals in the battery callback. Kobo 4.45.23697, 4.46.23836 and 4.46.23852 use a separate idle check. The local instruction pattern also matches 4.45.23684. The runtime check additionally verifies the targets of calls and data references. |
 | Bluetooth startup | On MediaTek 4.45.23684, 4.45.23697, 4.46.23836 and 4.46.23852, starting Bluedroid early can hide its adapter announcement from Nickel. Kobo 6.0.279225 has separate Wi-Fi and Bluetooth watchdogs. |
 | BlueZ startup | Kobo 5.18.270971, 6.0.276679, 6.0.279225, 6.1.286258 and the Tolino reference build start `bluetoothd` from an init script. They have no D-Bus activation file for BlueZ. |
+
+## Standby timing prototype
+
+The opt-in trial accepts Libra Colour (390), Clara BW (391) and Clara Colour (393) with the HWTCON framebuffer on 4.46.23852 (Qt 5) or 6.1.286258 (Qt 6). Hardware activation has been checked on Clara BW with Qt 5 and Clara Colour with Qt 6. The Libra Colour and the remaining firmware combinations still need hardware validation. It requires the checked PowerManager methods, TimerFactory instance and matching live timer. It stays off on other targets. The timing window has no general compatibility guarantee.

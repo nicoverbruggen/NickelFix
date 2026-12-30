@@ -6,6 +6,7 @@
 #include "reader/reader.h"
 #include "frontlight.h"
 #include "util.h"
+#include "power/standby.h"
 #include <unistd.h>
 
 extern "C" const char *const ntf_default_config = "# NickelFix6 settings.\nnf_enabled:1\nnf_p365_frontlight:1\nnf_epub_cover:1\nnf_cover_persist:1\nnf_cover_fallback:1\nnf_reader_weight:1\nnf_no_hinting:1\nntf_dropcap_fix:1\nnf_advanced_font_preview:1\nnf_font_menu_preview:1\nntf_log:0\n";
@@ -30,11 +31,12 @@ static int initialize() {
     if (!nfx_initialize_covers()) return -1;
     if (!nfx_initialize_frontlight()) return -1;
     nfx_initialize_reader();
+    if (ntf_global_config_bool("nf_enabled", true)) nfx::setupStandbyTrial();
     NTF_LOG("NickelFix6 %s loaded.", NH_VERSION);
     return 0;
 }
 static bool uninstall() {
-    const char *files[] = { "doc", "config", "uninstall", "uninstall-now", "nickel-fix.log", "nickel-fix.log.old", "reader-weight-restart-pending" };
+    const char *files[] = { "doc", "config", "uninstall", "uninstall-now", "nickel-fix.log", "nickel-fix.log.old", "reader-weight-restart-pending", "standby-trial" };
     bool ok = nfx_remove_cover_cache();
     ok = nfx::removeManifest(NTF_CONFIG_DIR) && ok;
     ntf_log_flush();

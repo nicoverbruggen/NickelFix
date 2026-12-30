@@ -3,7 +3,7 @@ NICKELHOOK := vendor/NickelHook/
 include $(NICKELHOOK)NickelHook.mk
 
 override LIBRARY := src/libnickelfix.so
-override SOURCES += src/common/config.c src/common/compat/memory.cc src/common/covers/cache.cc src/common/covers/bridge.cc src/common/covers/epub.cc src/common/covers/clear.cc src/common/covers/menu.cc
+override SOURCES += src/common/config.c src/common/power/standby.cc src/common/compat/memory.cc src/common/covers/cache.cc src/common/covers/bridge.cc src/common/covers/epub.cc src/common/covers/clear.cc src/common/covers/menu.cc
 override PKGCONF += Qt$(NH_QT_MAJOR)Widgets Qt$(NH_QT_MAJOR)Sql
 override CPPFLAGS += -Isrc/common -DNTF_CONFIG_DIR='"/mnt/onboard/.adds/nickel-fix"' -DNTF_CONFIG_DIR_DISP='"KOBOeReader/.adds/nickel-fix"'
 override CFLAGS += -Wall -Wextra -Werror -fvisibility=hidden

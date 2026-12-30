@@ -149,3 +149,9 @@ Check that Nickel reaches Home in one startup. Open a reflowable book and compar
 Compare the same passage at the same font, size and weight with `nf_no_hinting` on, off and on again. Verify that toggling it changes glyph pixels and that restoring the setting restores the original pixels. Check the WebEngine hinting log on a fresh book open.
 
 For Qt6 drop caps, compare the first three lines of the same chapter with `ntf_dropcap_fix` disabled and enabled. Confirm that the oversized inline initial remains visible and the first two line gaps match. Repeat independently of reader weight.
+
+## Standby timing prototype
+
+Run the standby_trial test. Compare the same [supported build](compatibility.md) with and without an empty `.adds/nickel-fix/standby-trial` marker present at Nickel startup. Verify activation in nickel-fix.log. Remove the marker and restart to disable the trial.
+
+Keep the reader, light, radio state, book and turn schedule fixed. Alternate early and late taps after resume. Match display submissions to the kernel suspend entry, XON errors, retries and actual sleep time. Account separately for book opening. Confirm the late polls move while early polls remain unchanged. Check new updates, permission vetoes, scheduled alarms, manual sleep, wake and ordinary input before extending coverage.

@@ -357,3 +357,9 @@ NickelFix attempts local compatibility checks rather than relying on a firmware-
 Kobo can remove these binary workarounds by implementing the corrections in the source that owns the behavior. Retain a stock comparison and focused regression tests for each change. Validate Kobo and Tolino account and UI paths separately where they differ, and measure storage and radio behavior on physical devices.
 
 Use the [validation guide](validation.md) for regression tests and device acceptance. The [renderer analysis](kepub-reader.md) explains the Qt5 layout and text fixes.
+
+## Experimental standby timing on HWTCON
+
+The Qt 5 and Qt 6 prototypes are opt-in. The [compatibility guard](compatibility.md) checks the model, framebuffer, firmware and local PowerManager code. The constructor stores TimerFactory's repeating QTimer at byte 40. The setter and eligibility check use byte 44 for deep suspend. Compare the timer against the factory's live Qt children and require the expected thread, type and interval before installing an event filter.
+
+On a successful HWTCON submission, record boot time in memory. Regular 3-second standby polls can arrive before the display has finished powering down and the XON signal has settled. For a submission age from 2900 through 5799 ms, postpone the timer event until 5800 ms using a precise single shot. The lower bound allows 100 ms between Qt’s update request and the actual submission. The precise timer stays shorter than one native poll period. Both bounds are experimental. Leave earlier polls and deep sleep alone. Discard stale events after a new update or if the timer is stopped or replaced. Deliver through the original timer so Nickel checks inactivity, permissions and wake alarms at delivery. No kernel settings change.
