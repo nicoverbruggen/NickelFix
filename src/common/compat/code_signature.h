@@ -62,8 +62,9 @@ inline uint32_t armImmediate(uint32_t word) {
 // Follow only checked reads, and require the resulting callee to be the symbol
 // specified by the local signature. Merely masking a BL displacement is unsafe.
 inline bool callsSymbol(const ModuleMemory &memory, uintptr_t at, uintptr_t expected,
-                        Branch branch = Branch::Call)
+                        Branch branch = Branch::Call, uintptr_t *redirectedSlot = nullptr)
 {
+    if (redirectedSlot) *redirectedSlot = 0;
     uint16_t first, second;
     if (!expected || !memory.read(at, first) || !memory.read(at + 2, second)
         || (first & 0xf800) != 0xf000) return false;
@@ -98,7 +99,12 @@ inline bool callsSymbol(const ModuleMemory &memory, uintptr_t at, uintptr_t expe
     const uint64_t offset = uint64_t(armImmediate(a)) + armImmediate(b) + (c & 4095) + 8;
     if (offset > INT64_MAX || !addOffset(target, int64_t(offset), slot)) return false;
     uint32_t callee;
-    return memory.read(slot, callee) && uintptr_t(callee) == expected;
+    if (!memory.read(slot, callee) || !callee) return false;
+    if (uintptr_t(callee) == expected) return true;
+    // Keep strict matching for all existing callers. A failed comparison
+    // can expose a decoded slot for a separate relocation check.
+    if (redirectedSlot) *redirectedSlot = slot;
+    return false;
 }
 inline bool matchesCode(const ModuleMemory &memory, uintptr_t fn, const CodeSignature &signature,
                         const std::function<uintptr_t(const char *)> &resolve,

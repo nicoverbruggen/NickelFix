@@ -95,6 +95,6 @@ target_compile_options(reader_assets PRIVATE -UNDEBUG)
 target_link_libraries(reader_assets PRIVATE Qt6::Core)
 add_test(NAME reader_assets COMMAND reader_assets)
 
-add_executable(standby_trial standby_test.cc)
+add_executable(standby_trial standby_test.cc ../src/common/compat/memory.cc)
 target_link_libraries(standby_trial PRIVATE Qt6::Core)
 add_test(NAME standby_trial COMMAND standby_trial)

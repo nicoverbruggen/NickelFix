@@ -13,6 +13,9 @@ struct MemoryRange { uintptr_t begin, end; unsigned access; };
 struct ModuleMemory {
     std::vector<MemoryRange> ranges;
     uintptr_t got = 0, relroEnd = 0;
+    uintptr_t loadBase = 0, dynamicTable = 0;
+    size_t dynamicBytes = 0;
+    bool armJumpSlot(uintptr_t slot, const char *name, uintptr_t expected) const;
     static ModuleMemory containing(const void *symbol);
 #ifdef __linux__
     uintptr_t globalOffsetTable(uintptr_t dynamic, size_t size, uintptr_t loadBias) const;

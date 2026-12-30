@@ -1,5 +1,8 @@
 #pragma once
 #include "../src/common/power/standby_layout.h"
+#ifdef __linux__
+#include <elf.h>
+#endif
 #include <map>
 #include <string>
 
@@ -7,7 +10,7 @@
 // Exercise a layout absent from the reference builds, including moved fields.
 static void checkDiscovery(void (*check)(bool))
 {
-    uint16_t code[1024] = {};
+    alignas(4) uint16_t code[1024] = {};
     const uintptr_t base = reinterpret_cast<uintptr_t>(code);
     nfx::ModuleMemory memory;
     memory.ranges.push_back({base,base+sizeof code,nfx::Read | nfx::Execute});
@@ -74,6 +77,67 @@ static void checkDiscovery(void (*check)(bool))
         code[pos/2] ^= 1;
     }
     check(discover());
+#ifdef __linux__
+    // Route the suspend eligibility call through an ARM PLT entry. The
+    // relocation names Nickel's function even after another plugin loads.
+    const char name[] = "_ZN12PowerManager10canSuspendEv";
+    auto bytes = reinterpret_cast<unsigned char *>(code);
+    Elf32_Dyn table[8]{};
+    auto tag = [&](unsigned i, int key, unsigned value) {
+        table[i].d_tag = key;
+        table[i].d_un.d_val = value;
+        std::memcpy(bytes+1024,table,sizeof table);
+    };
+    tag(0,DT_JMPREL,1200);
+    tag(1,DT_PLTREL,DT_REL);
+    tag(2,DT_PLTRELSZ,sizeof(Elf32_Rel));
+    tag(3,DT_SYMTAB,1280);
+    tag(4,DT_SYMENT,sizeof(Elf32_Sym));
+    tag(5,DT_STRTAB,1408);
+    tag(6,DT_STRSZ,sizeof(name)+1);
+    memory.dynamicTable = base+1024;
+    memory.dynamicBytes = sizeof table;
+    memory.loadBase = base;
+    Elf32_Rel rel{944,ELF32_R_INFO(1,R_ARM_JUMP_SLOT)};
+    std::memcpy(bytes+1200,&rel,sizeof rel);
+    Elf32_Sym fn{};
+    fn.st_value = 385;
+    fn.st_name = 1;
+    fn.st_shndx = 1;
+    fn.st_info = ELF32_ST_INFO(STB_GLOBAL,STT_FUNC);
+    std::memcpy(bytes+1280+sizeof fn,&fn,sizeof fn);
+    std::memcpy(bytes+1409,name,sizeof name);
+    check(memory.armJumpSlot(base+944,name,base+385));
+    check(!memory.armJumpSlot(base+948,name,base+385));
+    check(!memory.armJumpSlot(base+944,name,base+387));
+    check(!memory.armJumpSlot(base+944,"other",base+385));
+    tag(6,DT_STRSZ,sizeof name);
+    check(!memory.armJumpSlot(base+944,name,base+385));
+    tag(6,DT_STRSZ,sizeof(name)+1);
+    std::memcpy(bytes+1200+sizeof rel,&rel,sizeof rel);
+    tag(2,DT_PLTRELSZ,2*sizeof rel);
+    check(!memory.armJumpSlot(base+944,name,base+385));
+    tag(2,DT_PLTRELSZ,sizeof rel);
+    memory.dynamicBytes -= sizeof(Elf32_Dyn);
+    check(!memory.armJumpSlot(base+944,name,base+385));
+    memory.dynamicBytes = sizeof table;
+    if (sizeof(uintptr_t) == 4) {
+        put(536,{0xf000,0xe8c2});
+        put(928,{0xc000,0xe28f,0xc000,0xe28c,0xf008,0xe5bc});
+        for (uintptr_t handler : {reinterpret_cast<uintptr_t>(&checkDiscovery),
+                                   reinterpret_cast<uintptr_t>(check)}) {
+            std::memcpy(bytes+944,&handler,sizeof handler);
+            check(!nfx::callsSymbol(memory,base+536,base+385));
+            check(discover());
+        }
+        bytes[1409] ^= 1;
+        check(!discover());
+        bytes[1409] ^= 1;
+        put(944,{0,0});
+        check(!discover());
+        branch(536,384);
+    }
+#endif
     memory.ranges[0].access = nfx::Read;
     check(!discover());
 }

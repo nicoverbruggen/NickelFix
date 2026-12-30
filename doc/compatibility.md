@@ -98,6 +98,8 @@ NickelFix checks PowerManager and the display driver at startup on both Qt versi
 | mxc_epdc_fb | Last Qt update request |
 | Empty framebuffer name, SY7636 at 1-0062, valid day delay and suspend counters | Last Qt update request |
 
+Other NickelHook mods can redirect calls that PowerManager makes. Standby detection checks the original function associated with each redirected slot. It does not depend on plugin names or installation order. Unverifiable redirects leave native timing in place.
+
 The [timing filter](kobo-engineering.md#standby-timing) requires consistent field locations, a live TimerFactory timer with the expected properties and working clocks. The log message `verified PowerManager` confirms the field and timer checks. Look for `standby timing active` separately. Missing display telemetry or unfamiliar code leaves Nickel’s normal timing in place.
 
 Reference examples include the static singleton on 4.21.15015 and 6.1.286258, and the allocated singleton on 4.23.15548, 4.38.23852 and 4.46.23852. Those examples describe the PowerManager layout only. A matching layout does not establish hardware standby behaviour.

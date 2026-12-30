@@ -368,6 +368,12 @@ Five seconds after startup, the [compatibility check](compatibility.md#standby-t
 - Verify the inactivity interval store, comparison and call from `suspend` to `canSuspend`. Check call destinations through the existing branch resolver. An unrecognised compiler pattern disables this feature.
 - Verify the singleton construction path. Require static storage to lie in the same module’s writable memory or check the allocation size on the heap path. Check the live thread, timer ownership, repeating mode, timer type and both three-second intervals before installing the event filter.
 
+### Coexistence with other mods
+
+A mod can intercept the eligibility check before standby detection starts. The live destination then differs from the original function. For standby discovery only, the branch resolver can also return the exact PLT slot after validating the call and its instruction boundaries. Check the owning module’s ARM jump-slot relocation, bounded symbol and string tables, exact function name and, for local definitions, the original address. Require an executable replacement in a different loaded module. Reject missing or duplicate matches. Direct branches and other features retain strict destination checks.
+
+NickelFix neither calls the replacement during discovery nor rewrites the slot. Nickel still delivers the call through the installed hooks, including any permission vetoes.
+
 ### MediaTek feedback
 
 The [published HWTCON kernel](https://github.com/kobolabs/Kobo-Reader/tree/master/hw/mt8113-libraC_vision7) starts power-down after controller idle. The XON timer starts at power-off. The suspend callback rejects a pending timer or a signal that changed in the last 60 ms. The framebuffer ioctl exposes a configured delay. It provides no live XON countdown.

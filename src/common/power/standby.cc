@@ -176,7 +176,10 @@ bool attach()
 {
     auto symbol = [](const char *name) { return reinterpret_cast<uintptr_t>(dlsym(RTLD_DEFAULT, name)); };
     const auto memory = ModuleMemory::containing(dlsym(RTLD_DEFAULT, "_ZN12PowerManagerC1Ev"));
-    if (!standby_code::discover(memory, symbol, QT_VERSION >= QT_VERSION_CHECK(6,0,0), layout)) {
+    if (!standby_code::discover(memory, symbol, QT_VERSION >= QT_VERSION_CHECK(6,0,0), layout,
+        [](const char *name, bool verified) {
+            NTF_LOG("Standby: %s %s", verified ? "verified redirected call to" : "unverified call to", name);
+        })) {
         NTF_LOG("Standby: unrecognised PowerManager code");
         return false;
     }
