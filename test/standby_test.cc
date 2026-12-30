@@ -1,3 +1,4 @@
+#include "standby_layout_test.h"
 #include "../src/common/power/standby.h"
 #include <QEventLoop>
 #include <cstdlib>
@@ -9,26 +10,27 @@ static void check(bool passed) { if (!passed) std::abort(); }
 int main(int argc, char **argv)
 {
     using Mode = nfx::StandbyMode;
+    checkDiscovery(check);
     const auto Hwtcon = Mode::Hwtcon;
-    check(nfx::standbyDelay(Mode::Libra2, 99) == 0);
-    check(nfx::standbyDelay(Mode::Libra2, 100) == 2950);
-    check(nfx::standbyDelay(Mode::Libra2, 2999) == 51);
-    check(nfx::standbyDelay(Mode::Libra2, 3000) == 0);
-    check(nfx::standbyDelay(Mode::Elipsa, 2849) == 0);
-    check(nfx::standbyDelay(Mode::Elipsa, 3000) == 2800);
-    check(nfx::standbyDelay(Mode::Elipsa, 5800) == 0);
+    check(nfx::standbyDelay(Mode::Epdc, 99) == 0);
+    check(nfx::standbyDelay(Mode::Epdc, 100) == 2950);
+    check(nfx::standbyDelay(Mode::Epdc, 2999) == 51);
+    check(nfx::standbyDelay(Mode::Epdc, 3000) == 0);
+    check(nfx::standbyDelay(Mode::Sy7636, 2849) == 0);
+    check(nfx::standbyDelay(Mode::Sy7636, 3000) == 2800);
+    check(nfx::standbyDelay(Mode::Sy7636, 5800) == 0);
     using nfx::Outcome;
-    auto libra = nfx::StandbyTiming::libra2();
-    auto panel = nfx::StandbyTiming::elipsa(2750000);
-    check(!nfx::StandbyTiming::elipsa(0).adaptive);
-    check(nfx::standbyDelay(Mode::Elipsa, 1499, panel.target) == 0);
-    check(nfx::standbyDelay(Mode::Elipsa, 1500, panel.target) == 2950);
+    auto libra = nfx::StandbyTiming::epdc();
+    auto panel = nfx::StandbyTiming::sy7636(2750000);
+    check(!nfx::StandbyTiming::sy7636(0).adaptive);
+    check(nfx::standbyDelay(Mode::Sy7636, 1499, panel.target) == 0);
+    check(nfx::standbyDelay(Mode::Sy7636, 1500, panel.target) == 2950);
     for (int i = 0; i < 6; ++i) {
         libra.observe(Outcome::Slept);
         panel.observe(Outcome::Slept);
     }
     check(libra.target == 3005 && panel.target == 4400);
-    check(nfx::standbyDelay(Mode::Libra2, 2999, libra.target) == 6);
+    check(nfx::standbyDelay(Mode::Epdc, 2999, libra.target) == 6);
     nfx::PanelStats prior, after;
     prior.failures = 1;
     after.failures = 2;
@@ -36,7 +38,7 @@ int main(int argc, char **argv)
     after.panel = true;
     check(after.compare(after) == Outcome::Unknown);
     panel.observe(prior.compare(after));
-    check(panel.target == 5800 && !panel.adaptive);
+    check(!panel.adaptive);
     auto timing = nfx::StandbyTiming::hwtcon(500, 4350000);
     check(timing.adaptive && timing.target == 5800 && timing.floor == 5310);
     check(nfx::StandbyTiming::hwtcon(450, 4350001).target == 5751);
@@ -65,19 +67,32 @@ int main(int argc, char **argv)
     evidence.consume("hwtcon_fb_suspend waiting for xon stable");
     check(evidence.consume("PM: suspend exit") == Outcome::XonBlocked);
     QCoreApplication app(argc, argv);
-    check(nfx::standbyModel("00000000-0000-0000-0000-000000000390"));
-    check(nfx::standbyModel("00000000-0000-0000-0000-000000000391"));
-    check(nfx::standbyModel("00000000-0000-0000-0000-000000000393"));
-    check(!nfx::standbyModel("00000000-0000-0000-0000-000000000392"));
-    check(!nfx::standbyModel("390"));
-    check(!nfx::standbyModel({}));
+    check(nfx::standbyMode("hwtcon", {}) == Hwtcon);
+    check(nfx::standbyMode("mxc_epdc_fb", "sy7636") == Mode::Epdc);
+    check(nfx::standbyMode({}, "sy7636") == Mode::Sy7636);
+    check(nfx::standbyMode("other", "sy7636") == Mode::Unsupported);
+    check(nfx::standbyMode({}, {}) == Mode::Unsupported);
+    check(nfx::standbyDelay(Mode::Unsupported, 3100) == 0);
+    auto ambiguous = nfx::StandbyTiming::epdc();
+    for (int i = 0; i < 5; ++i) ambiguous.observe(Outcome::Unknown);
+    check(ambiguous.adaptive);
+    ambiguous.observe(Outcome::Slept);
+    for (int i = 0; i < 6; ++i) ambiguous.observe(Outcome::Unknown);
+    check(!ambiguous.adaptive);
+    check(!timing.adaptive);
+    check(!nfx::StandbyTiming::sy7636(1699999).adaptive);
+    check(!nfx::StandbyTiming::sy7636(4100001).adaptive);
+    check(nfx::StandbyTiming::sy7636(2500000).target == 4200);
     QObject manager;
     QTimer poll;
+    poll.setTimerType(Qt::VeryCoarseTimer);
     poll.start(3000);
     int calls = 0;
     QObject::connect(&poll, &QTimer::timeout, [&] { ++calls; });
-    nfx::StandbyTrial filter(&manager, &poll, nfx::StandbyMode::Hwtcon, [] { return now; },
-        [](const QObject *) { return submitted; }, [](const QObject *) { return deep; });
+    nfx::StandbyFilter filter(&manager, &poll, nfx::StandbyMode::Hwtcon, [] { return now; },
+        [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
+        nfx::StandbyTiming::hwtcon(500, 4350000), []() -> qint64 { return 0; },
+        [](qint64) { return Outcome::Slept; });
     auto tick = [&] {
         QTimerEvent event(poll.timerId());
         QCoreApplication::sendEvent(&poll, &event);
@@ -122,9 +137,10 @@ int main(int argc, char **argv)
 
     {
         QTimer displayPoll;
+        displayPoll.setTimerType(Qt::VeryCoarseTimer);
         displayPoll.start(3000);
         static int revised = 0;
-        nfx::StandbyTrial adaptive(&manager, &displayPoll, Hwtcon, [] { return now; },
+        nfx::StandbyFilter adaptive(&manager, &displayPoll, Hwtcon, [] { return now; },
             [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
             nfx::StandbyTiming::hwtcon(500, 4350000), []() -> qint64 { return 0; },
             [](qint64) { return Outcome::XonBlocked; }, [](int, int target) { revised = target; });
@@ -136,6 +152,30 @@ int main(int argc, char **argv)
         QTimer::singleShot(100, &wait, &QEventLoop::quit);
         wait.exec();
         check(revised == 5880);
+    }
+
+    {
+        QTimer source;
+        source.setTimerType(Qt::VeryCoarseTimer);
+        source.start(3000);
+        int delivered = 0;
+        QObject::connect(&source, &QTimer::timeout, [&] { ++delivered; });
+        nfx::StandbyFilter filter(&manager, &source, Hwtcon, [] { return now; },
+            [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
+            nfx::StandbyTiming::hwtcon(500, 4350000), []() -> qint64 { return -1; },
+            [](qint64) { std::abort(); return Outcome::Unknown; });
+        submitted = now - 5780;
+        QTimerEvent event(source.timerId());
+        QCoreApplication::sendEvent(&source, &event);
+        check(delivered == 0);
+        now += 20;
+        QEventLoop wait;
+        QTimer::singleShot(100, &wait, &QEventLoop::quit);
+        wait.exec();
+        check(delivered == 1);
+        submitted = now - 5780;
+        QCoreApplication::sendEvent(&source, &event);
+        check(delivered == 2);
     }
 
     // Reproduce an eligible first poll just past Nickel's 3 s gate.

@@ -78,7 +78,7 @@ bool nfx_initialize()
         const bool active = nfx::installTapIdle();
         NTF_LOG("NickelFix4: on-demand tap timer %s.", active ? "enabled" : "inactive");
     }
-    nfx::setupStandbyTrial();
+    nfx::setupStandbyTiming();
     const bool inlineIdle = !nfx::nativeWirelessIdlePredicate
         && ntf_global_config_bool("nf_wifi_idle", true) && nfx::installInlineIdle();
     NTF_LOG("NickelFix4: wishlist cleanup price suppression %s; Wi-Fi hook %s.",

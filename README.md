@@ -65,6 +65,10 @@ See [library cover details](doc/configuration.md#library-covers) for cache limit
 
 On compatible firmware, open **My Books → Books → ⋯ → Rescan books** to import books copied to the reader without a USB reconnect. This works independently of EPUB cover correction and does not clear the thumbnail cache.
 
+#### Standby timing
+
+NickelFix can adjust when Nickel checks for standby after a screen update. It detects [compatible display drivers and timers](doc/compatibility.md#standby-timing) automatically. Nickel still decides whether to sleep. If the checks fail or feedback becomes unreliable, Nickel keeps its normal schedule.
+
 ### NickelFix4 (Kobo 4.x / Qt5)
 
 - **KEPUB reader:** Sixteen fixes, including sharper SVG images, cleaner letter rendering, corrected justification and vertical CJK text, real small caps, fixed drop caps and faster chapter loading. See the [reader comparisons](doc/comparisons.md), [KEPUB reader guide](doc/kepub-reader.md) and [renderer flags](doc/configuration.md#nickelfix4-kepub-reader-flags).

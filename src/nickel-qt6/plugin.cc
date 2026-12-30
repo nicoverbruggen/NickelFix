@@ -31,7 +31,7 @@ static int initialize() {
     if (!nfx_initialize_covers()) return -1;
     if (!nfx_initialize_frontlight()) return -1;
     nfx_initialize_reader();
-    if (ntf_global_config_bool("nf_enabled", true)) nfx::setupStandbyTrial();
+    if (ntf_global_config_bool("nf_enabled", true)) nfx::setupStandbyTiming();
     NTF_LOG("NickelFix6 %s loaded.", NH_VERSION);
     return 0;
 }

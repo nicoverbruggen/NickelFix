@@ -88,14 +88,16 @@ Use these examples to reproduce a particular behavior in the [engineering guide]
 | Bluetooth startup | On MediaTek 4.45.23684, 4.45.23697, 4.46.23836 and 4.46.23852, starting Bluedroid early can hide its adapter announcement from Nickel. Kobo 6.0.279225 has separate Wi-Fi and Bluetooth watchdogs. |
 | BlueZ startup | Kobo 5.18.270971, 6.0.276679, 6.0.279225, 6.1.286258 and the Tolino reference build start `bluetoothd` from an init script. They have no D-Bus activation file for BlueZ. |
 
-## Standby timing prototype
+## Standby timing
 
-The package supports more devices than the opt-in standby trial. The trial requires a matching model, display driver, firmware, PowerManager code, TimerFactory instance and live timer. It stays off on other targets.
+NickelFix checks PowerManager and the display driver at startup on both Qt versions. No marker, model number, kernel version or firmware version selects the feature. The checks recognise specific ARM instruction sequences and verify the functions they call. An unrelated relink can change function addresses without disabling the feature.
 
-| Hardware | Firmware | Timing reference |
-|---|---|---|
-| MediaTek HWTCON, Libra Colour (390), Clara BW (391), Clara Colour (393) | 4.46.23852 or 6.1.286258 | Last successful display submission |
-| NXP i.MX6SLL, Libra 2 (388), mxc_epdc_fb on 4.1.15 | 4.38.23852 | Last Qt update request |
-| Allwinner, original Elipsa (387), SY7636 on 4.9.56 with 2750 ms day delay | 4.38.23852 | Last Qt update request |
+| Display evidence | Timing reference |
+|---|---|
+| HWTCON with readable power-down and XON delays and kernel log | Last successful display submission |
+| mxc_epdc_fb | Last Qt update request |
+| Empty framebuffer name, SY7636 at 1-0062, valid day delay and suspend counters | Last Qt update request |
 
-Hardware activation has been checked on Clara BW with Qt 5 and Clara Colour with Qt 6. Other combinations require separate validation. Sharing a processor or firmware does not establish equivalent suspend behavior. [Kobo’s hardware sources](https://github.com/kobolabs/Kobo-Reader/tree/master/hw) include separate trees for Clara 2E and Elipsa 2E, older i.MX507/508 and i.MX6SL devices and the i.MX6ULL Nia. The trial excludes those models, Sage and Tolino devices.
+The [timing filter](kobo-engineering.md#standby-timing) requires consistent field locations, a live TimerFactory timer with the expected properties and working clocks. The log message `verified PowerManager` confirms the field and timer checks. Look for `standby timing active` separately. Missing display telemetry or unfamiliar code leaves Nickel’s normal timing in place.
+
+Reference examples include the static singleton on 4.21.15015 and 6.1.286258, and the allocated singleton on 4.23.15548, 4.38.23852 and 4.46.23852. Those examples describe the PowerManager layout only. A matching layout does not establish hardware standby behaviour.

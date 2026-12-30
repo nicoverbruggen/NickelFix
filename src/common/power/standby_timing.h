@@ -3,8 +3,8 @@
 #include <cstring>
 
 namespace nfx {
-enum class StandbyMode { Hwtcon, Libra2, Elipsa };
-enum class Outcome { Unknown, Slept, XonBlocked, PanelBlocked };
+enum class StandbyMode { Unsupported, Hwtcon, Epdc, Sy7636 };
+enum class Outcome { Unknown, Slept, XonBlocked, PanelBlocked, Unavailable };
 
 // Only accept a driver refusal in the current kernel suspend attempt.
 struct SuspendEvidence {
@@ -40,9 +40,10 @@ struct StandbyTiming {
     int target = 5800;
     int floor = 5800;
     int successes = 0;
+    int inconclusive = 0;
     bool adaptive = false;
 
-    static StandbyTiming libra2()
+    static StandbyTiming epdc()
     {
         StandbyTiming t;
         t.target = 3050;
@@ -51,11 +52,13 @@ struct StandbyTiming {
         return t;
     }
 
-    static StandbyTiming elipsa(int dayUs)
+    static StandbyTiming sy7636(int dayUs)
     {
         StandbyTiming t;
-        if (dayUs != 2750000) return t;
-        const int base = 500 + dayUs / 1000;
+        // Leave at least Nickel's 3 s inactivity window and keep the
+        // longest deferral shorter than one native poll period.
+        if (dayUs < 1700000 || dayUs > 4100000) return t;
+        const int base = 500 + (dayUs + 999) / 1000;
         t.target = base + 1200;
         t.floor = base + 800;
         t.adaptive = true;
@@ -79,11 +82,19 @@ struct StandbyTiming {
     void observe(Outcome result)
     {
         if (!adaptive) return;
-        if (result == Outcome::PanelBlocked) {
-            // Revert to the original Elipsa trial for this session.
-            target = floor = 5800;
+        if (result == Outcome::Unavailable || result == Outcome::PanelBlocked
+            || (result == Outcome::XonBlocked && target >= 5880)) {
             adaptive = false;
-        } else if (result == Outcome::XonBlocked) {
+            return;
+        }
+        // A veto or an immediate wake is not evidence of a display fault.
+        // Stop adjusting polls if we cannot establish sustained sleep.
+        if (result == Outcome::Unknown) {
+            if (++inconclusive >= 6) adaptive = false;
+            return;
+        }
+        inconclusive = 0;
+        if (result == Outcome::XonBlocked) {
             // Keep the deferral below the next native poll even at 2900 ms.
             target = qMin(5880, target + 150);
             floor = target;
