@@ -74,8 +74,8 @@ int main(int argc, char **argv)
     nearby.observe(Outcome::Slept);
     nearby.observe(Outcome::PanelBlocked);
     check(nearby.sleepsPerStep == 30 && nearby.successes == 0);
-    nearby.observe(Outcome::Unavailable);
-    check(!nearby.adaptive);
+    nearby.observe(Outcome::KernelLogUnavailable);
+    check(!nearby.adaptive && QByteArray(nearby.fallback) == "kernel log read failed");
     check(!nfx::StandbyTiming::sy7636(0, 3000).adaptive);
     check(delay(Mode::Sy7636, 1499, panel.target) == 0);
     check(delay(Mode::Sy7636, 1500, panel.target) == 2950);
@@ -102,7 +102,7 @@ int main(int argc, char **argv)
     panel.observe(Outcome::PanelBlocked);
     check(panel.adaptive && panel.target == 3700);
     panel.observe(Outcome::PanelBlocked);
-    check(!panel.adaptive);
+    check(!panel.adaptive && QByteArray(panel.fallback) == "three display refusals without sustained sleep");
     check(nfx::SuspendEvidence::epdc("PM: Device 20f4000.epdc failed to suspend: error -16") == Outcome::PanelBlocked);
     check(nfx::SuspendEvidence::epdc("PM: Device 1-0062 failed to suspend: error -16") == Outcome::Unknown);
     check(nfx::SuspendEvidence::epdc("PM: suspend of devices complete") == Outcome::Unknown);
@@ -115,7 +115,7 @@ int main(int argc, char **argv)
     capped.observe(Outcome::PanelBlocked);
     check(capped.adaptive && capped.target == 5880);
     capped.observe(Outcome::PanelBlocked);
-    check(!capped.adaptive);
+    check(!capped.adaptive && QByteArray(capped.fallback) == "display refusal at ceiling");
     auto timing = nfx::StandbyTiming::hwtcon(500, 4350000, 3000);
     check(timing.adaptive && timing.target == 5800 && timing.floor == 4910);
     auto colour = nfx::StandbyTiming::hwtcon(500, 2750000, 3000);
@@ -179,7 +179,7 @@ int main(int argc, char **argv)
     check(ambiguous.adaptive);
     ambiguous.observe(Outcome::Slept);
     for (int i = 0; i < 6; ++i) ambiguous.observe(Outcome::Unknown);
-    check(!ambiguous.adaptive);
+    check(!ambiguous.adaptive && QByteArray(ambiguous.fallback) == "six consecutive inconclusive samples");
     check(!timing.adaptive);
     check(nfx::StandbyTiming::sy7636(1699999, 3000).adaptive);
     check(!nfx::StandbyTiming::sy7636(4180001, 3000).adaptive);
@@ -277,9 +277,9 @@ int main(int argc, char **argv)
         nfx::StandbyFilter adaptive(&manager, &displayPoll, Hwtcon, [] { return now; },
             [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
             nfx::StandbyTiming::hwtcon(500, 4350000, 3000), []() -> qint64 { return 0; },
-            [](qint64) { return Outcome::XonBlocked; }, [](int, int target, int sleeps) {
-                check(sleeps == 30);
-                revised = target;
+            [](qint64) { return Outcome::XonBlocked; }, [](Mode, int, const StandbyTiming &state) {
+                check(!state.fallback && state.sleepsPerStep == 30);
+                revised = state.target;
             });
         submitted = now - 5780;
         QTimerEvent event(displayPoll.timerId());
@@ -300,7 +300,11 @@ int main(int argc, char **argv)
         nfx::StandbyFilter filter(&manager, &source, Hwtcon, [] { return now; },
             [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
             nfx::StandbyTiming::hwtcon(500, 4350000, 3000), []() -> qint64 { return -1; },
-            [](qint64) { std::abort(); return Outcome::Unknown; });
+            [](qint64) { std::abort(); return Outcome::Unknown; },
+            [](Mode mode, int target, const StandbyTiming &state) {
+                check(mode == Mode::Hwtcon && target == 5800 && state.ceiling == 5880);
+                check(QByteArray(state.fallback) == "sleep clock unavailable before delivery");
+            });
         submitted = now - 5780;
         QTimerEvent event(source.timerId());
         QCoreApplication::sendEvent(&source, &event);

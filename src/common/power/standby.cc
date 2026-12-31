@@ -70,13 +70,13 @@ PanelStats priorPanel;
 qint64 beginPanel()
 {
     priorPanel = panelStats();
-    return priorPanel.failures >= 0 ? sleepMs() : -1;
+    return priorPanel.failures >= 0 ? sleepMs() : StandbyFilter::missingPanelStats;
 }
 
 Outcome sleepOutcome(qint64 before)
 {
     const auto after = sleepMs();
-    if (after < 0) return Outcome::Unavailable;
+    if (after < 0) return Outcome::ClockUnavailable;
     return after - before >= 1000 ? Outcome::Slept : Outcome::Unknown;
 }
 
@@ -85,13 +85,13 @@ Outcome endPanel(qint64 before)
     const auto result = sleepOutcome(before);
     if (result != Outcome::Unknown) return result;
     const auto current = panelStats();
-    if (current.failures < 0) return Outcome::Unavailable;
+    if (current.failures < 0) return Outcome::PanelStatsUnavailable;
     return priorPanel.compare(current);
 }
 
 qint64 beginSample()
 {
-    if (kernel.fd < 0 || lseek(kernel.fd, 0, SEEK_END) < 0) return -1;
+    if (kernel.fd < 0 || lseek(kernel.fd, 0, SEEK_END) < 0) return StandbyFilter::missingCursor;
     return sleepMs();
 }
 
@@ -99,14 +99,14 @@ template<StandbyMode mode>
 Outcome endSample(qint64 before)
 {
     const auto after = sleepMs();
-    if (after < 0) return Outcome::Unavailable;
+    if (after < 0) return Outcome::ClockUnavailable;
     if (after - before >= 1000) return Outcome::Slept;
     SuspendEvidence evidence;
     char record[4096];
     for (int i = 0; i < 128; ++i) {
         const auto n = read(kernel.fd, record, sizeof(record) - 1);
         if (n < 0 && errno == EAGAIN) break;
-        if (n <= 0) return Outcome::Unavailable;
+        if (n <= 0) return Outcome::KernelLogUnavailable;
         record[n] = 0;
         const auto result = mode == StandbyMode::Epdc
             ? SuspendEvidence::epdc(record) : evidence.consume(record);
@@ -187,6 +187,25 @@ bool deepSleep(const QObject *manager)
     return reinterpret_cast<const unsigned char *>(manager)[layout.deep] != 0;
 }
 
+void reportTiming(StandbyMode mode, int previousTarget, const StandbyTiming &timing)
+{
+    const bool hwtcon = mode == StandbyMode::Hwtcon;
+    const char *driver = hwtcon ? "HWTCON" : mode == StandbyMode::Epdc ? "EPDC" : "SY7636";
+    if (timing.fallback) {
+        if (hwtcon) tracking.store(false);
+        kernel.reset();
+        NTF_LOG("Standby %s: returning to native timing, reason=%s, target=%d ms, ceiling=%d ms",
+                driver, timing.fallback, timing.target, timing.ceiling);
+    } else if (previousTarget == timing.target) {
+        NTF_LOG("Standby %s: stable at %d ms after %d sleeps", driver, timing.target, timing.sleepsPerStep);
+    } else {
+        const char *refusal = hwtcon ? "XON refusal" : "panel refusal";
+        NTF_LOG("Standby %s: %s, target %d -> %d ms, sleeps per step=%d", driver,
+                timing.target > previousTarget ? refusal : "confirmed sleeps",
+                previousTarget, timing.target, timing.sleepsPerStep);
+    }
+}
+
 bool attach()
 {
     auto symbol = [](const char *name) { return reinterpret_cast<uintptr_t>(dlsym(RTLD_DEFAULT, name)); };
@@ -249,14 +268,7 @@ bool attach()
         new StandbyFilter(manager, timer, mode, QDateTime::currentMSecsSinceEpoch,
         lastUpdate, deepSleep, policy, panel ? beginPanel : epdcLog ? beginSample : sleepMs,
         panel ? endPanel : epdcLog ? endSample<StandbyMode::Epdc> : sleepOutcome,
-        [](int from, int to, int sleeps) {
-            if (!to) {
-                kernel.reset();
-                NTF_LOG("Standby: returning to native timing");
-            } else if (from == to) NTF_LOG("Standby: stable at %d ms after %d sleeps", to, sleeps);
-            else NTF_LOG("Standby: %s, target %d -> %d ms, sleeps per step=%d",
-                           to > from ? "panel refusal" : "confirmed sleeps", from, to, sleeps);
-        });
+        reportTiming);
         return true;
     }
     void *lib = dlopen("/usr/local/Kobo/platforms/libkobo.so", RTLD_LAZY | RTLD_NOLOAD);
@@ -271,17 +283,8 @@ bool attach()
     if (!previous.load()) { kernel.reset(); return false; }
     tracking.store(true);
     new StandbyFilter(manager, timer, mode, bootMs, [](const QObject *) { return last.load(); }, deepSleep,
-                     policy, beginSample, endSample<StandbyMode::Hwtcon>, [](int from, int to, int sleeps) {
-        if (!to) {
-            tracking.store(false);
-            kernel.reset();
-            NTF_LOG("Standby HWTCON: returning to native timing");
-            return;
-        }
-        if (from == to) NTF_LOG("Standby HWTCON: stable at %d ms after %d sleeps", to, sleeps);
-        else NTF_LOG("Standby HWTCON: %s, target %d -> %d ms, sleeps per step=%d",
-                to > from ? "XON refusal" : "confirmed sleeps", from, to, sleeps);
-    }, lastUpdate, QDateTime::currentMSecsSinceEpoch);
+                     policy, beginSample, endSample<StandbyMode::Hwtcon>, reportTiming,
+                     lastUpdate, QDateTime::currentMSecsSinceEpoch);
     return true;
 }
 }

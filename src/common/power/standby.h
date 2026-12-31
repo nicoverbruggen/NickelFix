@@ -43,7 +43,8 @@ class StandbyFilter : public QObject {
     StandbyTiming timing;
     qint64 (*beginSample)();
     Outcome (*endSample)(qint64);
-    void (*changed)(int, int, int);
+    using Reporter = void (*)(StandbyMode, int, const StandbyTiming &);
+    Reporter changed;
     qint64 (*reference)(const QObject *);
     qint64 (*update)(const QObject *);
     qint64 (*wallMs)();
@@ -60,23 +61,28 @@ class StandbyFilter : public QObject {
             && (!update || update(parent()) == updateStamp);
     }
 
-    bool validTimer() const
+    bool validTimer()
     {
-        return poll->interval() == timing.interval && !poll->isSingleShot()
-            && poll->timerType() == Qt::VeryCoarseTimer;
+        if (poll->interval() != timing.interval) timing.stop("poll interval changed");
+        else if (poll->isSingleShot()) timing.stop("poll became single-shot");
+        else if (poll->timerType() != Qt::VeryCoarseTimer) timing.stop("poll timer type changed");
+        return timing.adaptive;
     }
 
     void disable()
     {
         pending.stop();
         if (poll) poll->removeEventFilter(this);
-        if (changed) changed(timing.target, 0, 0);
+        if (changed) changed(mode, timing.target, timing);
     }
 public:
+    static constexpr qint64 missingPanelStats = -2;
+    static constexpr qint64 missingCursor = -3;
+
     StandbyFilter(QObject *manager, QTimer *source, StandbyMode policy, qint64 (*clock)(),
                  qint64 (*last)(const QObject *), bool (*isDeep)(const QObject *),
                  StandbyTiming settings, qint64 (*begin)(),
-                 Outcome (*end)(qint64), void (*report)(int, int, int) = nullptr,
+                 Outcome (*end)(qint64), Reporter report = nullptr,
                  qint64 (*qtUpdate)(const QObject *) = nullptr, qint64 (*wall)() = nullptr)
         : QObject(manager), poll(source), clockMs(clock), mode(policy), timing(settings),
           beginSample(begin), endSample(end), changed(report), reference(last), update(qtUpdate), wallMs(wall), deep(isDeep)
@@ -99,14 +105,20 @@ public:
             QCoreApplication::sendEvent(poll.data(), &event);
             if (!alive) return;
             forwarding = false;
-            if (sample && before < 0) { disable(); return; }
+            if (sample && before < 0) {
+                timing.stop(before == missingPanelStats ? "suspend stats unavailable before delivery" :
+                            before == missingCursor ? "kernel log seek failed" :
+                            "sleep clock unavailable before delivery");
+                disable();
+                return;
+            }
             if (!sample || !unchanged()) return;
             const int previous = timing.target;
             const bool wasStable = timing.stable;
             timing.observe(endSample(before));
             if (!timing.adaptive) { disable(); return; }
             if (changed && (timing.target != previous || timing.stable != wasStable))
-                changed(previous, timing.target, timing.sleepsPerStep);
+                changed(mode, previous, timing);
         });
         source->installEventFilter(this);
     }
@@ -131,7 +143,11 @@ public:
         due = now + delay;
         id = poll->timerId();
         pending.start(delay);
-        if (!pending.isActive()) { disable(); return false; }
+        if (!pending.isActive()) {
+            timing.stop("deferred timer failed to start");
+            disable();
+            return false;
+        }
         return true;
     }
 };

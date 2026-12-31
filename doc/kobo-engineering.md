@@ -405,4 +405,6 @@ Only sustained sleeps observed during sampled deferred polls count toward a redu
 
 ### Returning to native timing
 
+When the filter disengages, the log records the display driver, reason, current target and ceiling. It distinguishes a display refusal at the ceiling from three refusals without sustained sleep and six consecutive inconclusive samples. Clock, suspend counter and kernel log errors identify the failed sampling step. Timer errors identify the changed property or failure to start the deferred timer. A cancelled individual poll leaves the filter in place.
+
 Discard a pending delivery if the update timestamp changes, the timer stops or changes ID, deep sleep starts or the clock falls behind the target. Nickel retains its recurring timer. A change to the expected timer properties, missing sample telemetry or six consecutive inconclusive samples removes the event filter. On HWTCON the log cursor closes and the installed ioctl hook passes calls through without recording submissions. Restarting Nickel probes capabilities again.

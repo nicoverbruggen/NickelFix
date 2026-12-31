@@ -5,7 +5,7 @@
 
 namespace nfx {
 enum class StandbyMode { Unsupported, Hwtcon, Epdc, Sy7636 };
-enum class Outcome { Unknown, Slept, XonBlocked, PanelBlocked, Unavailable };
+enum class Outcome { Unknown, Slept, XonBlocked, PanelBlocked, ClockUnavailable, PanelStatsUnavailable, KernelLogUnavailable };
 
 // Only accept a driver refusal in the current kernel suspend attempt.
 struct SuspendEvidence {
@@ -58,6 +58,13 @@ struct StandbyTiming {
     int refusals = 0;
     bool adaptive = false;
     bool stable = false;
+    const char *fallback = nullptr;
+
+    void stop(const char *reason)
+    {
+        adaptive = false;
+        fallback = reason;
+    }
 
     static bool validInterval(qint64 ms)
     {
@@ -103,23 +110,20 @@ struct StandbyTiming {
     void observe(Outcome result)
     {
         if (!adaptive) return;
-        if (result == Outcome::Unavailable) {
-            adaptive = false;
-            return;
-        }
+        if (result == Outcome::ClockUnavailable) return stop("sleep clock unavailable after delivery");
+        if (result == Outcome::PanelStatsUnavailable) return stop("suspend stats unavailable after delivery");
+        if (result == Outcome::KernelLogUnavailable) return stop("kernel log read failed");
         // A veto or an immediate wake is not evidence of a display fault.
         // Stop adjusting polls if we cannot establish sustained sleep.
         if (result == Outcome::Unknown) {
-            if (++inconclusive >= 6) adaptive = false;
+            if (++inconclusive >= 6) stop("six consecutive inconclusive samples");
             return;
         }
         inconclusive = 0;
         if (result == Outcome::XonBlocked || result == Outcome::PanelBlocked) {
             // Only adjust future polls. Never issue an extra suspend request.
-            if (target >= ceiling || ++refusals >= 3) {
-                adaptive = false;
-                return;
-            }
+            if (target >= ceiling) return stop("display refusal at ceiling");
+            if (++refusals >= 3) return stop("three display refusals without sustained sleep");
             // A single outlier only changes the next attempts. Two nearby
             // refusals establish a boundary one step above both failures.
             stable = false;
