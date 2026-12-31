@@ -95,6 +95,7 @@ qint64 beginSample()
     return sleepMs();
 }
 
+template<StandbyMode mode>
 Outcome endSample(qint64 before)
 {
     const auto after = sleepMs();
@@ -107,9 +108,19 @@ Outcome endSample(qint64 before)
         if (n < 0 && errno == EAGAIN) break;
         if (n <= 0) return Outcome::Unavailable;
         record[n] = 0;
-        if (evidence.consume(record) == Outcome::XonBlocked) return Outcome::XonBlocked;
+        const auto result = mode == StandbyMode::Epdc
+            ? SuspendEvidence::epdc(record) : evidence.consume(record);
+        if (result != Outcome::Unknown) return result;
     }
     return Outcome::Unknown;
+}
+
+bool openCursor()
+{
+    kernel.fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (beginSample() >= 0) return true;
+    kernel.reset();
+    return false;
 }
 
 int delayUs(const char *path)
@@ -133,10 +144,7 @@ StandbyTiming displayTiming()
     close(fd);
     if (rc != 0) return {};
     auto timing = StandbyTiming::hwtcon(powerMs, us);
-    if (timing.adaptive) {
-        kernel.fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-        if (beginSample() < 0) { kernel.reset(); return {}; }
-    }
+    if (timing.adaptive && !openCursor()) return {};
     NTF_LOG("Standby HWTCON: power=%d ms, XON=%u us, target=%d ms, feedback=%d",
             powerMs, unsigned(us), timing.target, int(timing.adaptive));
     return timing;
@@ -226,17 +234,23 @@ bool attach()
             policy = StandbyTiming::sy7636(us);
             if (!policy.adaptive || panelStats().failures < 0) return false;
         }
-        NTF_LOG("Standby %s: target=%d ms, feedback=%d",
-                panel ? "SY7636" : "EPDC", policy.target, int(policy.adaptive));
+        // EPDC still supports sleep-only feedback without a readable kernel log.
+        const bool epdcLog = !panel && openCursor();
+        NTF_LOG("Standby %s: target=%d ms, feedback=%d, epdc_log=%d",
+                panel ? "SY7636" : "EPDC", policy.target, int(policy.adaptive), int(epdcLog));
         // The filter records UpdateRequest in wall-clock ms.
         new StandbyFilter(manager, timer, mode, QDateTime::currentMSecsSinceEpoch, [](const QObject *object) {
             qint64 stamp;
             std::memcpy(&stamp, reinterpret_cast<const char *>(object) + layout.update, sizeof stamp);
             return stamp;
-        }, deepSleep, policy, panel ? beginPanel : sleepMs, panel ? endPanel : sleepOutcome,
+        }, deepSleep, policy, panel ? beginPanel : epdcLog ? beginSample : sleepMs,
+        panel ? endPanel : epdcLog ? endSample<StandbyMode::Epdc> : sleepOutcome,
         [](int from, int to) {
-            if (!to) NTF_LOG("Standby: returning to native timing");
-            else NTF_LOG("Standby: six sleeps, target %d -> %d ms", from, to);
+            if (!to) {
+                kernel.reset();
+                NTF_LOG("Standby: returning to native timing");
+            } else NTF_LOG("Standby: %s, target %d -> %d ms",
+                           to > from ? "panel refusal" : "six sleeps", from, to);
         });
         return true;
     }
@@ -252,7 +266,7 @@ bool attach()
     if (!previous.load()) { kernel.reset(); return false; }
     tracking.store(true);
     new StandbyFilter(manager, timer, mode, bootMs, [](const QObject *) { return last.load(); }, deepSleep,
-                     policy, beginSample, endSample, [](int from, int to) {
+                     policy, beginSample, endSample<StandbyMode::Hwtcon>, [](int from, int to) {
         if (!to) {
             tracking.store(false);
             kernel.reset();

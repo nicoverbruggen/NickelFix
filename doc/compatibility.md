@@ -95,7 +95,7 @@ NickelFix checks PowerManager and the display driver at startup on both Qt versi
 | Display evidence | Timing reference |
 |---|---|
 | HWTCON with readable power-down and XON delays and kernel log | Last successful display submission |
-| mxc_epdc_fb | Last Qt update request |
+| mxc_epdc_fb | Last Qt update request. A readable kernel log also enables recovery on explicit EPDC suspend errors. |
 | Empty framebuffer name, SY7636 at 1-0062, valid day delay and suspend counters | Last Qt update request |
 
 Other NickelHook mods can redirect calls that PowerManager makes. Standby detection checks the original function associated with each redirected slot. It does not depend on plugin names or installation order. Unverifiable redirects leave native timing in place.

@@ -37,8 +37,31 @@ int main(int argc, char **argv)
     check(prior.compare(after) == Outcome::Unknown);
     after.panel = true;
     check(after.compare(after) == Outcome::Unknown);
+    for (int i = 0; i < 42; ++i) panel.observe(Outcome::Slept);
+    check(panel.target == 4050);
     panel.observe(prior.compare(after));
+    check(panel.adaptive && panel.target == 4200 && panel.floor == 4200);
+    for (int i = 0; i < 12; ++i) panel.observe(Outcome::Slept);
+    check(panel.target == 4200);
+    panel.observe(Outcome::PanelBlocked);
+    panel.observe(Outcome::Unknown);
+    panel.observe(Outcome::PanelBlocked);
+    check(panel.adaptive && panel.target == 4500);
+    panel.observe(Outcome::PanelBlocked);
     check(!panel.adaptive);
+    check(nfx::SuspendEvidence::epdc("PM: Device 20f4000.epdc failed to suspend: error -16") == Outcome::PanelBlocked);
+    check(nfx::SuspendEvidence::epdc("PM: Device 1-0062 failed to suspend: error -16") == Outcome::Unknown);
+    check(nfx::SuspendEvidence::epdc("PM: suspend of devices complete") == Outcome::Unknown);
+    libra.observe(Outcome::PanelBlocked);
+    check(libra.adaptive && libra.target == 3155 && libra.floor == 3155);
+    check(nfx::standbyDelay(Mode::Epdc, 204, libra.target) == 0);
+    check(nfx::standbyDelay(Mode::Epdc, 205, libra.target) == 2950);
+    check(nfx::standbyDelay(Mode::Epdc, 3000, libra.target) == 0);
+    auto capped = nfx::StandbyTiming::sy7636(4100000);
+    capped.observe(Outcome::PanelBlocked);
+    check(capped.adaptive && capped.target == 5880);
+    capped.observe(Outcome::PanelBlocked);
+    check(!capped.adaptive);
     auto timing = nfx::StandbyTiming::hwtcon(500, 4350000);
     check(timing.adaptive && timing.target == 5800 && timing.floor == 5310);
     check(nfx::StandbyTiming::hwtcon(450, 4350001).target == 5751);
@@ -56,7 +79,12 @@ int main(int argc, char **argv)
     check(timing.target == 5460);
     for (int i = 0; i < 12; ++i) timing.observe(Outcome::Slept);
     check(timing.target == 5460);
-    for (int i = 0; i < 8; ++i) timing.observe(Outcome::XonBlocked);
+    for (int i = 0; i < 3; ++i) {
+        timing.observe(Outcome::XonBlocked);
+        timing.observe(Outcome::Slept);
+    }
+    check(timing.adaptive && timing.target == 5880);
+    timing.observe(Outcome::XonBlocked);
     check(nfx::standbyDelay(Hwtcon, 2900, timing.target) == 2980);
     nfx::SuspendEvidence evidence;
     evidence.consume("hwtcon_fb_suspend xon off timer pending");

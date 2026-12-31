@@ -384,14 +384,20 @@ Record successful display submissions in boot time. Defer a regular poll only fr
 
 For a deferred poll delivered within 50 ms of its deadline, compare boot and monotonic clock deltas across synchronous delivery. At least one second asleep counts as a success. Otherwise check at most 128 new records via a private nonblocking /dev/kmsg cursor for an explicit HWTCON XON refusal between suspend entry and exit. Require a working cursor before installing the submission hook. No polling thread or extra suspend request is needed.
 
-After six qualifying sleeps reduce the allowance by 50 ms down to 400 ms. An explicit XON refusal adds 150 ms and raises the session floor to the revised target. Cap the target at 5880 ms to keep each deferral below three seconds. A further XON refusal at the cap ends the adjustment for the session. Restarting Nickel resets the estimate. These bounds are experimental. The filter observes all qualifying screen updates, including menus. It does not identify individual page turns.
+After six qualifying sleeps reduce the allowance by 50 ms down to 400 ms. An explicit XON refusal triggers the shared recovery policy below. Restarting Nickel resets the estimate. These bounds are experimental. The filter observes all qualifying screen updates, including menus. It does not identify individual page turns.
 
 ### Qt update timing
 
 Read the wall-clock timestamp at the discovered UpdateRequest offset. Use the same clock as Nickel and skip the display submission hook on both of these platforms.
 
-- On mxc_epdc_fb, Nickel will refuse a regular poll before the last update reaches 3000 ms. For ages of 100–2999 ms, deliver that poll at 3050 ms to avoid waiting a full extra period. After six confirmed sleeps reduce the 50 ms allowance to 5 ms. Leave already eligible polls alone. Never retry a listener veto.
-- For the [SY7636 driver](https://github.com/kobolabs/b300-elipsa), the day delay starts at VCOM disable, after display work. Accept 1700–4100 ms and add 500 ms for power-down plus 1200 ms for display work. A 2750 ms delay gives a 4450 ms target. Reduce the display allowance by 50 ms per six confirmed sleeps down to 800 ms. Defer only when the target is at most 2950 ms away. Require readable suspend counters. A single new failure naming 1-0062 ends adjustment for this session. The device name alone cannot establish XON as its cause.
+- On mxc_epdc_fb, Nickel will refuse a regular poll before the last update reaches 3000 ms. For ages of 100–2999 ms, initially deliver that poll at 3050 ms to avoid waiting a full extra period. Skip deferrals longer than 2950 ms. When a private kernel log cursor is available, check for a new kernel suspend error naming a device ending in `.epdc` during synchronous delivery. Without a cursor, use sleep feedback alone. After six confirmed sleeps reduce the 50 ms allowance to 5 ms. Leave already eligible polls alone. Never retry a listener veto.
+- For the [SY7636 driver](https://github.com/kobolabs/b300-elipsa), the day delay starts at VCOM disable, after display work. Accept 1700–4100 ms and add 500 ms for power-down plus 1200 ms for display work. A 2750 ms delay gives a 4450 ms target. Reduce the display allowance by 50 ms per six confirmed sleeps down to 800 ms. Defer only when the target is at most 2950 ms away. Require readable suspend counters. A single new failure naming 1-0062 during the deferred poll counts as a panel refusal. The device name alone cannot establish XON as its cause.
+
+### Recovery after a display refusal
+
+On HWTCON, EPDC and SY7636, raise the next target by 150 ms after a confirmed display refusal. Keep that target as the minimum for the rest of the session. For example, a refusal at 4050 ms raises the minimum to 4200 ms. Reset the six-sleep count and let Nickel perform its next normal poll. Never request an extra suspend. Cap the target at 5880 ms and keep each deferral shorter than the native three-second period.
+
+A sustained sleep clears the refusal count while preserving the learned minimum. Three confirmed refusals without a sustained sleep, or another refusal at the ceiling, remove the filter for the session. A listener veto or immediate wake alone cannot raise the target.
 
 ### Returning to native timing
 

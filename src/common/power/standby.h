@@ -25,7 +25,7 @@ inline int standbyDelay(StandbyMode mode, qint64 age, int target = 0)
     // Only reschedule an EPDC poll that cannot pass the idle gate.
     // Leave eligible polls alone, including any listener veto.
     if (mode == StandbyMode::Epdc)
-        return age >= 100 && age < 3000 ? int(target - age) : 0;
+        return age >= target - 2950 && age >= 100 && age < 3000 ? int(target - age) : 0;
     // SY7636 starts its day delay after VCOM turns off.
     if (mode == StandbyMode::Sy7636)
         return age >= target - 2950 && age < target ? int(target - age) : 0;

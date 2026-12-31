@@ -9,6 +9,14 @@ enum class Outcome { Unknown, Slept, XonBlocked, PanelBlocked, Unavailable };
 // Only accept a driver refusal in the current kernel suspend attempt.
 struct SuspendEvidence {
     bool entered = false, blocked = false;
+    // Older EPDC kernels need not print suspend entry/exit. Only inspect
+    // fresh device errors bracketed by the synchronous timer delivery.
+    static Outcome epdc(const char *line)
+    {
+        const auto device = std::strstr(line, "PM: Device ");
+        return device && std::strstr(device, ".epdc failed to suspend: error -")
+            ? Outcome::PanelBlocked : Outcome::Unknown;
+    }
     Outcome consume(const char *line)
     {
         if (std::strstr(line, "PM: suspend entry")) {
@@ -41,6 +49,8 @@ struct StandbyTiming {
     int floor = 5800;
     int successes = 0;
     int inconclusive = 0;
+    int refusals = 0;
+    static constexpr int ceiling = 5880;
     bool adaptive = false;
 
     static StandbyTiming epdc()
@@ -72,7 +82,7 @@ struct StandbyTiming {
         StandbyTiming t;
         if (powerMs < 0 || powerMs > 1500 || xonUs <= 0 || xonUs > 5000000) return t;
         const int settled = powerMs + (xonUs + 999) / 1000 + 60;
-        if (settled < 4000 || settled + 890 > 5880) return t;
+        if (settled < 4000 || settled + 890 > ceiling) return t;
         t.target = settled + 890;
         t.floor = settled + 400;
         t.adaptive = true;
@@ -82,8 +92,7 @@ struct StandbyTiming {
     void observe(Outcome result)
     {
         if (!adaptive) return;
-        if (result == Outcome::Unavailable || result == Outcome::PanelBlocked
-            || (result == Outcome::XonBlocked && target >= 5880)) {
+        if (result == Outcome::Unavailable) {
             adaptive = false;
             return;
         }
@@ -94,12 +103,18 @@ struct StandbyTiming {
             return;
         }
         inconclusive = 0;
-        if (result == Outcome::XonBlocked) {
-            // Keep the deferral below the next native poll even at 2900 ms.
-            target = qMin(5880, target + 150);
-            floor = target;
+        if (result == Outcome::XonBlocked || result == Outcome::PanelBlocked) {
+            // Only adjust future polls. Never issue an extra suspend request.
+            if (target >= ceiling || ++refusals >= 3) {
+                adaptive = false;
+                return;
+            }
+            floor = target = qMin(ceiling, target + 150);
             successes = 0;
-        } else if (result == Outcome::Slept && ++successes == 6) {
+            return;
+        }
+        refusals = 0;
+        if (++successes == 6) {
             target = qMax(floor, target - 50);
             successes = 0;
         }
