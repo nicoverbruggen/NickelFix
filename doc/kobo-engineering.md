@@ -397,7 +397,7 @@ Read the wall-clock timestamp at the discovered UpdateRequest offset. Use the sa
 
 On HWTCON, EPDC and SY7636, raise the next target by 150 ms after a confirmed display refusal. Keep that target as the minimum for the rest of the session. For example, a refusal at 4050 ms raises the minimum to 4200 ms. Reset the six-sleep count and let Nickel perform its next normal poll. Never request an extra suspend. Cap the target at 5880 ms and keep each deferral shorter than the native three-second period.
 
-A sustained sleep clears the refusal count while preserving the learned minimum. Three confirmed refusals without a sustained sleep, or another refusal at the ceiling, remove the filter for the session. A listener veto or immediate wake alone cannot raise the target.
+Only a sustained sleep observed during a sampled deferred poll clears the refusal count. The learned minimum stays in place. Three confirmed refusals without such an observation, or another refusal at the ceiling, remove the filter for the session. A listener veto or immediate wake alone cannot raise the target.
 
 ### Returning to native timing
 
