@@ -1,5 +1,6 @@
 #pragma once
 #include "../compat/code_signature.h"
+#include "standby_timing.h"
 #include <initializer_list>
 
 namespace nfx {
@@ -45,6 +46,14 @@ struct Method {
             pos += 2;
         }
         return true;
+    }
+    // MOVW Rd, #imm16. Only the interval bits (imm4:i:imm3:imm8) may vary.
+    bool loadsInterval(unsigned pos, unsigned reg) const {
+        const unsigned a = half(pos), b = half(pos + 2);
+        if (!boundary(pos) || (a & ~0x40fu) != 0xf240 || (b & ~0x70ffu) != (reg << 8)) return false;
+        const unsigned ms = ((a & 15) << 12) | ((a & 0x400) << 1)
+                          | ((b & 0x7000) >> 4) | (b & 255);
+        return StandbyTiming::validInterval(ms);
     }
     bool call(unsigned pos, Target target, Branch type = Branch::Call) const {
         if (pos + 4 > size || !boundary(pos)) return false;
@@ -141,7 +150,8 @@ bool discover(const ModuleMemory &memory, Lookup symbol, bool qt6, StandbyLayout
     const auto start = target("_ZN6QTimer5startEi");
     const unsigned load = 0x6800 + timer*16 + self*8;
     if (qt6) {
-        if (!ctor.has(0xb8, {0xbf02,0xf640,0x33b8,0x2200,0x4619,0xd16b,
+        if (ctor.half(0xb8) != 0xbf02 || !ctor.loadsInterval(0xba, 3)
+            || !ctor.has(0xbe, {0x2200,0x4619,0xd16b,
                 load,0xe9c4,0x3200+interval/4}) || !ctor.call(0xca, start)) return false;
         // The Qt 6 compiler loads the timestamp in two 32-bit halves.
         if (!can.has(0xc, {0xf890,0x5000+deep,0x4604})
@@ -153,7 +163,7 @@ bool discover(const ModuleMemory &memory, Lookup symbol, bool qt6, StandbyLayout
             || !suspend.has(0x22,{0x7a03,0xbb7b,0xb96c})) return false;
     } else {
         const unsigned store = 0xb00+interval/4;
-        if (!ctor.has(0x166, {0xf640,0x31b8})
+        if (!ctor.loadsInterval(0x166, 1)
             || !((ctor.has(0x17a,{0xedc5,store,load}) && ctor.call(0x180,start))
                || (ctor.has(0x17a,{load+3,0xedc5,store,0x7d1a,0x4618,0xf36f,0x0200,0x751a})
                     && ctor.call(0x18a,start)))) return false;

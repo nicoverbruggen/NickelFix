@@ -71,6 +71,15 @@ static void checkDiscovery(void (*check)(bool))
     auto discover = [&] { return nfx::standby_code::discover(memory,lookup,true,layout); };
     check(discover());
     check(layout.interval == 24 && layout.update == 32 && layout.timer == 48 && layout.deep == 52);
+    put(128+0xba,{0xf640,0x73a0}); // MOVW r3, #4000
+    check(discover());
+    put(128+0xba,{0xf640,0x71a0}); // Correct period, wrong register for Qt 6.
+    check(!discover());
+    put(128+0xba,{0xf6c0,0x73a0}); // MOVT instead of MOVW.
+    check(!discover());
+    put(128+0xba,{0xf240,0x0300});
+    check(!discover());
+    put(128+0xba,{0xf640,0x33b8});
     for (unsigned pos : {64,68,82,128+0x72,128+0xbc,384+14,384+0x3e,512+0x1a,576+0x30,576+0x38}) {
         code[pos/2] ^= 1;
         check(!discover());
