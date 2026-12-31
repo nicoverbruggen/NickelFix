@@ -67,7 +67,11 @@ On compatible firmware, open **My Books → Books → ⋯ → Rescan books** to 
 
 #### Adaptive Standby
 
-NickelFix can adjust when Nickel checks for standby after a screen update. It detects [compatible display drivers and timers](doc/compatibility.md#standby-timing) automatically. Nickel still decides whether to sleep. If the checks fail or feedback becomes unreliable, Nickel keeps its normal schedule.
+After a page turn, the display can still be busy when Nickel first tries to put your Kobo to sleep. If the display blocks that attempt, the reader can stay awake until Nickel checks again. By delaying the first check just enough for the display to finish, NickelFix can help your Kobo **sleep sooner between page turns** and save battery power. The benefit is greatest when the display frequently blocks standby. If your Kobo already sleeps on the first try, you may see little difference.
+
+NickelFix learns from the display and successful sleep periods, so you don't need to turn pages at a steady pace. It gradually shortens the delay after repeated successful sleeps and gives the display more time if it blocks standby. Once the timing settles, NickelFix keeps monitoring it and adjusts again if needed.
+
+NickelFix detects [compatible display drivers and timers](doc/compatibility.md#standby-timing) automatically. Nickel still decides whether to sleep. If NickelFix can't verify the timing or loses reliable feedback, Nickel uses its normal schedule. See [how Adaptive Standby works](doc/kobo-engineering.md#standby-timing) for technical details.
 
 ### NickelFix4 (Kobo 4.x / Qt5)
 
