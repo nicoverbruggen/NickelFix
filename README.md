@@ -5,7 +5,7 @@ NickelFix fixes bugs and performance issues in stock Nickel on Kobo and Nickel-b
 > [!IMPORTANT]
 > **NickelFix4 replaces NickelTypeFix.** Install the complete package to replace the old plugin and keep its settings.
 
-![NickelFix4 improves KEPUB layout, chapter loading and Wi-Fi idle behavior. NickelFix6 improves font weight and previews. On supported Kobo firmware, both preserve library covers and add actions to rescan books and refresh EPUB artwork.](doc/images/nickelfix-overview.svg)
+![On compatible devices, Adaptive Standby in NickelFix4 and NickelFix6 can help extend battery life by letting the reader sleep sooner between page turns. NickelFix4 improves KEPUB layout, chapter loading and Wi-Fi idle behavior. NickelFix6 improves font weight and previews. On supported Kobo firmware, both can display embedded JPEG and self-contained SVG artwork in more sideloaded EPUBs, preserve library covers, rescan books and refresh EPUB artwork.](doc/images/nickelfix-overview.svg)
 
 [For Kobo engineers](doc/kobo-engineering.md) · [Installation](#installation) · [Fixes](#fixes) · [Configuration](doc/configuration.md) · [KEPUB comparisons](doc/comparisons.md) · [Compatibility](doc/compatibility.md)
 
@@ -65,7 +65,7 @@ See [library cover details](doc/configuration.md#library-covers) for cache limit
 
 On compatible firmware, open **My Books → Books → ⋯ → Rescan books** to import books copied to the reader without a USB reconnect. This works independently of EPUB cover correction and does not clear the thumbnail cache.
 
-#### Standby timing
+#### Adaptive Standby
 
 NickelFix can adjust when Nickel checks for standby after a screen update. It detects [compatible display drivers and timers](doc/compatibility.md#standby-timing) automatically. Nickel still decides whether to sleep. If the checks fail or feedback becomes unreliable, Nickel keeps its normal schedule.
 
