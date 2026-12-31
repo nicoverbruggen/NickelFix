@@ -133,7 +133,7 @@ int delayUs(const char *path)
     return value <= 5000000 ? int(value) : -1;
 }
 
-StandbyTiming displayTiming()
+StandbyTiming displayTiming(int interval)
 {
     const int us = delayUs("/proc/device-tree/hwtcon@14000000/off_xon_0_day_delay_us");
     if (us <= 0) return {};
@@ -143,7 +143,7 @@ StandbyTiming displayTiming()
     const int rc = ioctl(fd, _IOR('F', 0x31, int32_t), &powerMs); // HWTCON_GET_PWRDOWN_DELAY
     close(fd);
     if (rc != 0) return {};
-    auto timing = StandbyTiming::hwtcon(powerMs, us);
+    auto timing = StandbyTiming::hwtcon(powerMs, us, interval);
     if (timing.adaptive && !openCursor()) return {};
     NTF_LOG("Standby HWTCON: power=%d ms, XON=%u us, target=%d ms, feedback=%d",
             powerMs, unsigned(us), timing.target, int(timing.adaptive));
@@ -175,6 +175,13 @@ QByteArray line(const char *path)
 
 StandbyLayout layout{};
 
+qint64 lastUpdate(const QObject *manager)
+{
+    qint64 stamp;
+    std::memcpy(&stamp, reinterpret_cast<const char *>(manager) + layout.update, sizeof stamp);
+    return stamp;
+}
+
 bool deepSleep(const QObject *manager)
 {
     return reinterpret_cast<const unsigned char *>(manager)[layout.deep] != 0;
@@ -203,7 +210,7 @@ bool attach()
     // Check the interval independently of the QTimer. Never write manager fields.
     qint64 interval;
     std::memcpy(&interval, reinterpret_cast<const char *>(manager)+layout.interval, sizeof interval);
-    if (interval != 3000) {
+    if (!StandbyTiming::validInterval(interval)) {
         NTF_LOG("Standby: unexpected inactivity interval");
         return false;
     }
@@ -221,17 +228,17 @@ bool attach()
         NTF_LOG("Standby: unexpected timer properties");
         return false;
     }
-    NTF_LOG("Standby: verified PowerManager interval=%u update=%u timer=%u deep=%u",
-            layout.interval, layout.update, layout.timer, layout.deep);
+    NTF_LOG("Standby: verified PowerManager interval=%u update=%u timer=%u deep=%u, period=%d ms",
+            layout.interval, layout.update, layout.timer, layout.deep, int(interval));
     const auto mode = standbyMode(line("/sys/class/graphics/fb0/name"),
                                   line("/sys/bus/i2c/devices/1-0062/name"));
     if (mode == StandbyMode::Unsupported || sleepMs() < 0) return false;
     if (mode != StandbyMode::Hwtcon) {
         const bool panel = mode == StandbyMode::Sy7636;
-        auto policy = StandbyTiming::epdc();
+        auto policy = StandbyTiming::epdc(int(interval));
         if (panel) {
             const int us = delayUs("/sys/firmware/devicetree/base/soc@03000000/sy7636/xon_off_day_delay_us");
-            policy = StandbyTiming::sy7636(us);
+            policy = StandbyTiming::sy7636(us, int(interval));
             if (!policy.adaptive || panelStats().failures < 0) return false;
         }
         // EPDC still supports sleep-only feedback without a readable kernel log.
@@ -239,24 +246,22 @@ bool attach()
         NTF_LOG("Standby %s: target=%d ms, feedback=%d, epdc_log=%d",
                 panel ? "SY7636" : "EPDC", policy.target, int(policy.adaptive), int(epdcLog));
         // The filter records UpdateRequest in wall-clock ms.
-        new StandbyFilter(manager, timer, mode, QDateTime::currentMSecsSinceEpoch, [](const QObject *object) {
-            qint64 stamp;
-            std::memcpy(&stamp, reinterpret_cast<const char *>(object) + layout.update, sizeof stamp);
-            return stamp;
-        }, deepSleep, policy, panel ? beginPanel : epdcLog ? beginSample : sleepMs,
+        new StandbyFilter(manager, timer, mode, QDateTime::currentMSecsSinceEpoch,
+        lastUpdate, deepSleep, policy, panel ? beginPanel : epdcLog ? beginSample : sleepMs,
         panel ? endPanel : epdcLog ? endSample<StandbyMode::Epdc> : sleepOutcome,
         [](int from, int to, int sleeps) {
             if (!to) {
                 kernel.reset();
                 NTF_LOG("Standby: returning to native timing");
-            } else NTF_LOG("Standby: %s, target %d -> %d ms, sleeps per step=%d",
+            } else if (from == to) NTF_LOG("Standby: stable at %d ms after %d sleeps", to, sleeps);
+            else NTF_LOG("Standby: %s, target %d -> %d ms, sleeps per step=%d",
                            to > from ? "panel refusal" : "confirmed sleeps", from, to, sleeps);
         });
         return true;
     }
     void *lib = dlopen("/usr/local/Kobo/platforms/libkobo.so", RTLD_LAZY | RTLD_NOLOAD);
     if (!lib) return false;
-    const auto policy = displayTiming();
+    const auto policy = displayTiming(int(interval));
     if (!policy.adaptive) { dlclose(lib); return false; }
     {
         std::lock_guard<std::mutex> guard(installing);
@@ -273,9 +278,10 @@ bool attach()
             NTF_LOG("Standby HWTCON: returning to native timing");
             return;
         }
-        NTF_LOG("Standby HWTCON: %s, target %d -> %d ms, sleeps per step=%d",
+        if (from == to) NTF_LOG("Standby HWTCON: stable at %d ms after %d sleeps", to, sleeps);
+        else NTF_LOG("Standby HWTCON: %s, target %d -> %d ms, sleeps per step=%d",
                 to > from ? "XON refusal" : "confirmed sleeps", from, to, sleeps);
-    });
+    }, lastUpdate, QDateTime::currentMSecsSinceEpoch);
     return true;
 }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <QtGlobal>
 #include <cstring>
+#include <climits>
 
 namespace nfx {
 enum class StandbyMode { Unsupported, Hwtcon, Epdc, Sy7636 };
@@ -45,50 +46,58 @@ struct PanelStats {
 };
 
 struct StandbyTiming {
-    int target = 5800;
-    int floor = 5800;
+    int interval = 0;
+    int target = 0;
+    int floor = 0;
+    int ceiling = 0;
     int successes = 0;
     int sleepsPerStep = 6;
     int lastBlocked = 0;
+    int learnedFloor = 0;
     int inconclusive = 0;
     int refusals = 0;
-    static constexpr int ceiling = 5880;
     bool adaptive = false;
+    bool stable = false;
 
-    static StandbyTiming epdc()
+    static bool validInterval(qint64 ms)
+    {
+        // VeryCoarseTimer rounds to whole seconds. Reject mismatched periods
+        // and keep two periods plus the refusal step representable.
+        return ms > 0 && ms % 1000 == 0 && ms <= (INT_MAX - 150) / 2;
+    }
+
+    static StandbyTiming make(int interval, int minimum, int initial)
     {
         StandbyTiming t;
-        t.target = 3050;
-        t.floor = 3005;
-        t.adaptive = true;
+        if (!validInterval(interval)) return t;
+        t.interval = interval;
+        // Allow 100 ms of Qt/submission skew and 20 ms before the next poll.
+        t.ceiling = 2 * interval - 120;
+        t.floor = qMax(interval, minimum);
+        t.target = qMax(t.floor, initial);
+        t.adaptive = t.target <= t.ceiling;
         return t;
     }
 
-    static StandbyTiming sy7636(int dayUs)
+    static StandbyTiming epdc(int interval)
     {
-        StandbyTiming t;
-        // Leave at least Nickel's 3 s inactivity window and keep the
-        // longest deferral shorter than one native poll period.
-        if (dayUs < 1700000 || dayUs > 4100000) return t;
+        if (!validInterval(interval)) return {};
+        return make(interval, interval + 5, interval + 50);
+    }
+
+    static StandbyTiming sy7636(int dayUs, int interval)
+    {
+        if (dayUs <= 0 || dayUs > 5000000) return {};
         const int base = 500 + (dayUs + 999) / 1000;
-        t.target = base + 1200;
-        t.floor = base + 800;
-        t.adaptive = true;
-        return t;
+        return make(interval, base, base + 1200);
     }
 
-    // Day-mode estimates. The reference precedes panel idle. Keep a
-    // separate allowance for that gap, never fold it into the XON time.
-    static StandbyTiming hwtcon(int powerMs, int xonUs)
+    // Day-mode estimates. The reference precedes panel idle.
+    static StandbyTiming hwtcon(int powerMs, int xonUs, int interval)
     {
-        StandbyTiming t;
-        if (powerMs < 0 || powerMs > 1500 || xonUs <= 0 || xonUs > 5000000) return t;
+        if (powerMs < 0 || powerMs > 1500 || xonUs <= 0 || xonUs > 5000000) return {};
         const int settled = powerMs + (xonUs + 999) / 1000 + 60;
-        if (settled < 4000 || settled + 890 > ceiling) return t;
-        t.target = settled + 890;
-        t.floor = settled + 400;
-        t.adaptive = true;
-        return t;
+        return make(interval, settled, settled + 890);
     }
 
     void observe(Outcome result)
@@ -111,20 +120,26 @@ struct StandbyTiming {
                 adaptive = false;
                 return;
             }
-            // A transient refusal must not raise the driver's minimum.
-            // Approach a repeatedly blocked timing more cautiously.
-            sleepsPerStep = qAbs(target - lastBlocked) <= 50
-                ? qMin(120, sleepsPerStep * 2) : 30;
+            // A single outlier only changes the next attempts. Two nearby
+            // refusals establish a boundary one step above both failures.
+            stable = false;
+            if (lastBlocked && qAbs(target - lastBlocked) <= 50) {
+                learnedFloor = qMin(ceiling, qMax(target, lastBlocked) + 50);
+                sleepsPerStep = qMin(120, sleepsPerStep * 2);
+            } else {
+                sleepsPerStep = 30;
+            }
             lastBlocked = target;
             target = qMin(ceiling, target + 150);
             successes = 0;
             return;
         }
         refusals = 0;
-        if (++successes == sleepsPerStep) {
-            target = qMax(floor, target - 50);
-            successes = 0;
-        }
+        if (stable || ++successes < sleepsPerStep) return;
+        successes = 0;
+        const int limit = qMax(floor, learnedFloor);
+        if (target == limit) stable = true;
+        else target = qMax(limit, target - 50);
     }
 };
 }

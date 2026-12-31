@@ -18,21 +18,19 @@ inline StandbyMode standbyMode(const QByteArray &framebuffer, const QByteArray &
     return StandbyMode::Unsupported;
 }
 
-inline int standbyDelay(StandbyMode mode, qint64 age, int target = 0)
+inline int standbyDelay(StandbyMode mode, qint64 age, int target, int interval,
+                        qint64 updateAge)
 {
-    if (mode == StandbyMode::Unsupported) return 0;
-    if (!target) target = mode == StandbyMode::Epdc ? 3050 : 5800;
-    // Only reschedule an EPDC poll that cannot pass the idle gate.
-    // Leave eligible polls alone, including any listener veto.
-    if (mode == StandbyMode::Epdc)
-        return age >= target - 2950 && age >= 100 && age < 3000 ? int(target - age) : 0;
-    // SY7636 starts its day delay after VCOM turns off.
-    if (mode == StandbyMode::Sy7636)
-        return age >= target - 2950 && age < target ? int(target - age) : 0;
-    // Nickel dates inactivity from the Qt update request, which can
-    // precede submission. Allow 100 ms of skew while keeping this
-    // delay shorter than the 3 s poll period.
-    return age >= 2900 && age < target ? int(target - age) : 0;
+    if (mode == StandbyMode::Unsupported || age < 0 || updateAge < 0) return 0;
+    // Leave eligible EPDC polls alone, including any listener veto.
+    if (mode == StandbyMode::Epdc && (age < 100 || age >= interval)) return 0;
+    if (mode == StandbyMode::Hwtcon && age < interval - 100) return 0;
+
+    // Durations share a unit, but Qt wall time and boot timestamps have
+    // different origins. Never compare their absolute values.
+    const qint64 wait = qMax(target - age, interval - updateAge);
+    const int guard = mode == StandbyMode::Hwtcon ? 20 : 50;
+    return wait > 0 && wait <= interval - guard ? int(wait) : 0;
 }
 
 // Delay just this timer event. Nickel still owns the recurring timer and
@@ -47,11 +45,26 @@ class StandbyFilter : public QObject {
     Outcome (*endSample)(qint64);
     void (*changed)(int, int, int);
     qint64 (*reference)(const QObject *);
+    qint64 (*update)(const QObject *);
+    qint64 (*wallMs)();
+    qint64 updateStamp = 0;
     qint64 due = 0;
     bool (*deep)(const QObject *);
     qint64 stamp = 0;
     int id = -1;
     bool forwarding = false;
+
+    bool unchanged() const
+    {
+        return !deep(parent()) && reference(parent()) == stamp
+            && (!update || update(parent()) == updateStamp);
+    }
+
+    bool validTimer() const
+    {
+        return poll->interval() == timing.interval && !poll->isSingleShot()
+            && poll->timerType() == Qt::VeryCoarseTimer;
+    }
 
     void disable()
     {
@@ -63,30 +76,36 @@ public:
     StandbyFilter(QObject *manager, QTimer *source, StandbyMode policy, qint64 (*clock)(),
                  qint64 (*last)(const QObject *), bool (*isDeep)(const QObject *),
                  StandbyTiming settings, qint64 (*begin)(),
-                 Outcome (*end)(qint64), void (*report)(int, int, int) = nullptr)
+                 Outcome (*end)(qint64), void (*report)(int, int, int) = nullptr,
+                 qint64 (*qtUpdate)(const QObject *) = nullptr, qint64 (*wall)() = nullptr)
         : QObject(manager), poll(source), clockMs(clock), mode(policy), timing(settings),
-          beginSample(begin), endSample(end), changed(report), reference(last), deep(isDeep)
+          beginSample(begin), endSample(end), changed(report), reference(last), update(qtUpdate), wallMs(wall), deep(isDeep)
     {
-        if (!timing.adaptive || !beginSample || !endSample) return;
+        if (!timing.adaptive || !beginSample || !endSample || (update && !wallMs)) return;
         pending.setTimerType(Qt::PreciseTimer);
         pending.setSingleShot(true);
         connect(&pending, &QTimer::timeout, this, [this] {
-            if (!poll || !poll->isActive() || poll->timerId() != id || deep(parent())
-                || reference(parent()) != stamp || clockMs() < due) return;
+            if (!poll || !poll->isActive() || poll->timerId() != id) return;
+            if (!validTimer()) { disable(); return; }
+            const auto delivered = clockMs();
+            if (!unchanged() || delivered < due
+                || (update && wallMs() - updateStamp < timing.interval)) return;
             QTimerEvent event(id);
             QPointer<StandbyFilter> alive(this);
-            const bool sample = clockMs() - due <= 50;
+            // A later Qt deadline cannot confirm the earlier display target.
+            const bool sample = delivered - stamp - timing.target <= 50;
             const qint64 before = sample ? beginSample() : -1;
             forwarding = true;
             QCoreApplication::sendEvent(poll.data(), &event);
             if (!alive) return;
             forwarding = false;
             if (sample && before < 0) { disable(); return; }
-            if (!sample || deep(parent()) || reference(parent()) != stamp) return;
+            if (!sample || !unchanged()) return;
             const int previous = timing.target;
+            const bool wasStable = timing.stable;
             timing.observe(endSample(before));
             if (!timing.adaptive) { disable(); return; }
-            if (changed && timing.target != previous)
+            if (changed && (timing.target != previous || timing.stable != wasStable))
                 changed(previous, timing.target, timing.sleepsPerStep);
         });
         source->installEventFilter(this);
@@ -97,15 +116,17 @@ public:
         if (forwarding || watched != poll || event->type() != QEvent::Timer
             || static_cast<QTimerEvent *>(event)->timerId() != poll->timerId()) return false;
         pending.stop();
-        if (poll->interval() != 3000 || poll->isSingleShot()
-            || poll->timerType() != Qt::VeryCoarseTimer) {
+        if (!validTimer()) {
             disable();
             return false;
         }
         stamp = reference(parent());
-        if (!stamp || deep(parent())) return false;
+        if (stamp <= 0 || deep(parent())) return false;
+        updateStamp = update ? update(parent()) : stamp;
+        if (updateStamp <= 0) return false;
         const qint64 now = clockMs();
-        const int delay = standbyDelay(mode, now - stamp, timing.target);
+        const qint64 updateAge = (update ? wallMs() : now) - updateStamp;
+        const int delay = standbyDelay(mode, now - stamp, timing.target, timing.interval, updateAge);
         if (!delay) return false;
         due = now + delay;
         id = poll->timerId();
