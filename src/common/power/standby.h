@@ -45,7 +45,7 @@ class StandbyFilter : public QObject {
     StandbyTiming timing;
     qint64 (*beginSample)();
     Outcome (*endSample)(qint64);
-    void (*changed)(int, int);
+    void (*changed)(int, int, int);
     qint64 (*reference)(const QObject *);
     qint64 due = 0;
     bool (*deep)(const QObject *);
@@ -57,13 +57,13 @@ class StandbyFilter : public QObject {
     {
         pending.stop();
         if (poll) poll->removeEventFilter(this);
-        if (changed) changed(timing.target, 0);
+        if (changed) changed(timing.target, 0, 0);
     }
 public:
     StandbyFilter(QObject *manager, QTimer *source, StandbyMode policy, qint64 (*clock)(),
                  qint64 (*last)(const QObject *), bool (*isDeep)(const QObject *),
                  StandbyTiming settings, qint64 (*begin)(),
-                 Outcome (*end)(qint64), void (*report)(int, int) = nullptr)
+                 Outcome (*end)(qint64), void (*report)(int, int, int) = nullptr)
         : QObject(manager), poll(source), clockMs(clock), mode(policy), timing(settings),
           beginSample(begin), endSample(end), changed(report), reference(last), deep(isDeep)
     {
@@ -86,7 +86,8 @@ public:
             const int previous = timing.target;
             timing.observe(endSample(before));
             if (!timing.adaptive) { disable(); return; }
-            if (changed && timing.target != previous) changed(previous, timing.target);
+            if (changed && timing.target != previous)
+                changed(previous, timing.target, timing.sleepsPerStep);
         });
         source->installEventFilter(this);
     }

@@ -395,9 +395,11 @@ Read the wall-clock timestamp at the discovered UpdateRequest offset. Use the sa
 
 ### Recovery after a display refusal
 
-On HWTCON, EPDC and SY7636, raise the next target by 150 ms after a confirmed display refusal. Keep that target as the minimum for the rest of the session. For example, a refusal at 4050 ms raises the minimum to 4200 ms. Reset the six-sleep count and let Nickel perform its next normal poll. Never request an extra suspend. Cap the target at 5880 ms and keep each deferral shorter than the native three-second period.
+On HWTCON, EPDC and SY7636, raise the next target by 150 ms after a confirmed display refusal. Reset the sleep count and let Nickel perform its next normal poll. Never request an extra suspend. Cap the target at 5880 ms and keep each deferral shorter than the native three-second period.
 
-Only a sustained sleep observed during a sampled deferred poll clears the refusal count. The learned minimum stays in place. Three confirmed refusals without such an observation, or another refusal at the ceiling, remove the filter for the session. A listener veto or immediate wake alone cannot raise the target.
+After the first refusal, replace the initial six-sleep adjustment with a 50 ms reduction every 30 confirmed sleeps. For example, a refusal at 4050 ms raises the target to 4200 ms. After 30 qualifying sleeps it falls to 4150 ms. If the next refusal occurs within 50 ms of the previous refused target, double the number of sleeps per step up to 120. A refusal farther away resets it to 30. Always respect the driver's original minimum. Restarting Nickel clears this history.
+
+Only sustained sleeps observed during sampled deferred polls count toward a reduction and clear the refusal count. Three confirmed refusals without such a sleep, or another refusal at the ceiling, remove the filter for the session. A listener veto or immediate wake alone cannot raise the target.
 
 ### Returning to native timing
 

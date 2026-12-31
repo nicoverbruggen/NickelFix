@@ -48,6 +48,8 @@ struct StandbyTiming {
     int target = 5800;
     int floor = 5800;
     int successes = 0;
+    int sleepsPerStep = 6;
+    int lastBlocked = 0;
     int inconclusive = 0;
     int refusals = 0;
     static constexpr int ceiling = 5880;
@@ -109,12 +111,17 @@ struct StandbyTiming {
                 adaptive = false;
                 return;
             }
-            floor = target = qMin(ceiling, target + 150);
+            // A transient refusal must not raise the driver's minimum.
+            // Approach a repeatedly blocked timing more cautiously.
+            sleepsPerStep = qAbs(target - lastBlocked) <= 50
+                ? qMin(120, sleepsPerStep * 2) : 30;
+            lastBlocked = target;
+            target = qMin(ceiling, target + 150);
             successes = 0;
             return;
         }
         refusals = 0;
-        if (++successes == 6) {
+        if (++successes == sleepsPerStep) {
             target = qMax(floor, target - 50);
             successes = 0;
         }

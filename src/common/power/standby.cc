@@ -245,12 +245,12 @@ bool attach()
             return stamp;
         }, deepSleep, policy, panel ? beginPanel : epdcLog ? beginSample : sleepMs,
         panel ? endPanel : epdcLog ? endSample<StandbyMode::Epdc> : sleepOutcome,
-        [](int from, int to) {
+        [](int from, int to, int sleeps) {
             if (!to) {
                 kernel.reset();
                 NTF_LOG("Standby: returning to native timing");
-            } else NTF_LOG("Standby: %s, target %d -> %d ms",
-                           to > from ? "panel refusal" : "six sleeps", from, to);
+            } else NTF_LOG("Standby: %s, target %d -> %d ms, sleeps per step=%d",
+                           to > from ? "panel refusal" : "confirmed sleeps", from, to, sleeps);
         });
         return true;
     }
@@ -266,15 +266,15 @@ bool attach()
     if (!previous.load()) { kernel.reset(); return false; }
     tracking.store(true);
     new StandbyFilter(manager, timer, mode, bootMs, [](const QObject *) { return last.load(); }, deepSleep,
-                     policy, beginSample, endSample<StandbyMode::Hwtcon>, [](int from, int to) {
+                     policy, beginSample, endSample<StandbyMode::Hwtcon>, [](int from, int to, int sleeps) {
         if (!to) {
             tracking.store(false);
             kernel.reset();
             NTF_LOG("Standby HWTCON: returning to native timing");
             return;
         }
-        NTF_LOG("Standby HWTCON: %s, target %d -> %d ms",
-                to > from ? "XON refusal" : "six sleeps", from, to);
+        NTF_LOG("Standby HWTCON: %s, target %d -> %d ms, sleeps per step=%d",
+                to > from ? "XON refusal" : "confirmed sleeps", from, to, sleeps);
     });
     return true;
 }

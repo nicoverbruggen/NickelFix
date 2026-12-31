@@ -98,6 +98,10 @@ NickelFix checks PowerManager and the display driver at startup on both Qt versi
 | mxc_epdc_fb | Last Qt update request. A readable kernel log also enables recovery on explicit EPDC suspend errors. |
 | Empty framebuffer name, SY7636 at 1-0062, valid day delay and suspend counters | Last Qt update request |
 
+NickelFix measures time asleep by comparing `CLOCK_BOOTTIME`, which includes suspend time, with `CLOCK_MONOTONIC`, which excludes it. If either clock is unavailable at startup, NickelFix logs `standby timing inactive` and leaves Nickel in charge of standby. Other fixes remain available.
+
+The Linux 2.6.35.3 kernels shipped with Kobo firmware 4.38.23852 for Mark 3–5 lack `CLOCK_BOOTTIME`. This affects the original Touch, Glo, Aura HD, Aura and Aura H2O even when NickelFix recognises the EPDC display driver. The Mark 6 kernels in the same release provide both clocks. Devices such as the Glo HD and Touch 2.0 still need to pass the PowerManager and display checks.
+
 Other NickelHook mods can redirect calls that PowerManager makes. Standby detection checks the original function associated with each redirected slot. It does not depend on plugin names or installation order. Unverifiable redirects leave native timing in place.
 
 The [timing filter](kobo-engineering.md#standby-timing) requires consistent field locations, a live TimerFactory timer with the expected properties and working clocks. The log message `verified PowerManager` confirms the field and timer checks. Look for `standby timing active` separately. Missing display telemetry or unfamiliar code leaves Nickel’s normal timing in place.

@@ -7,6 +7,30 @@ static qint64 now = 10000, submitted = 0;
 static bool deep = false;
 static void check(bool passed) { if (!passed) std::abort(); }
 
+static void checkRecovery(nfx::StandbyTiming policy, nfx::Outcome blocked)
+{
+    using nfx::Outcome;
+    const int minimum = policy.floor;
+    auto sleep = [&](int count) {
+        for (int i = 0; i < count; ++i) policy.observe(Outcome::Slept);
+    };
+    sleep(120);
+    check(policy.target == minimum);
+    for (int threshold : {30, 60, 120, 120}) {
+        policy.observe(blocked);
+        check(policy.target == minimum + 150 && policy.adaptive);
+        sleep(threshold - 1);
+        policy.observe(Outcome::Unknown);
+        check(policy.target == minimum + 150);
+        sleep(1);
+        check(policy.target == minimum + 100);
+        sleep(2 * threshold);
+        check(policy.target == minimum);
+    }
+    sleep(240);
+    check(policy.target == minimum && policy.adaptive);
+}
+
 int main(int argc, char **argv)
 {
     using Mode = nfx::StandbyMode;
@@ -22,6 +46,20 @@ int main(int argc, char **argv)
     using nfx::Outcome;
     auto libra = nfx::StandbyTiming::epdc();
     auto panel = nfx::StandbyTiming::sy7636(2750000);
+    checkRecovery(libra, Outcome::PanelBlocked);
+    checkRecovery(panel, Outcome::PanelBlocked);
+    checkRecovery(nfx::StandbyTiming::hwtcon(500, 4350000), Outcome::XonBlocked);
+    auto nearby = panel;
+    nearby.observe(Outcome::PanelBlocked);
+    for (int i = 0; i < 60; ++i) nearby.observe(Outcome::Slept);
+    check(nearby.target == 4500);
+    nearby.observe(Outcome::PanelBlocked);
+    check(nearby.sleepsPerStep == 60);
+    nearby.observe(Outcome::Slept);
+    nearby.observe(Outcome::PanelBlocked);
+    check(nearby.sleepsPerStep == 30 && nearby.successes == 0);
+    nearby.observe(Outcome::Unavailable);
+    check(!nearby.adaptive);
     check(!nfx::StandbyTiming::sy7636(0).adaptive);
     check(nfx::standbyDelay(Mode::Sy7636, 1499, panel.target) == 0);
     check(nfx::standbyDelay(Mode::Sy7636, 1500, panel.target) == 2950);
@@ -40,7 +78,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 42; ++i) panel.observe(Outcome::Slept);
     check(panel.target == 4050);
     panel.observe(prior.compare(after));
-    check(panel.adaptive && panel.target == 4200 && panel.floor == 4200);
+    check(panel.adaptive && panel.target == 4200 && panel.floor == 4050);
     for (int i = 0; i < 12; ++i) panel.observe(Outcome::Slept);
     check(panel.target == 4200);
     panel.observe(Outcome::PanelBlocked);
@@ -53,7 +91,7 @@ int main(int argc, char **argv)
     check(nfx::SuspendEvidence::epdc("PM: Device 1-0062 failed to suspend: error -16") == Outcome::Unknown);
     check(nfx::SuspendEvidence::epdc("PM: suspend of devices complete") == Outcome::Unknown);
     libra.observe(Outcome::PanelBlocked);
-    check(libra.adaptive && libra.target == 3155 && libra.floor == 3155);
+    check(libra.adaptive && libra.target == 3155 && libra.floor == 3005);
     check(nfx::standbyDelay(Mode::Epdc, 204, libra.target) == 0);
     check(nfx::standbyDelay(Mode::Epdc, 205, libra.target) == 2950);
     check(nfx::standbyDelay(Mode::Epdc, 3000, libra.target) == 0);
@@ -171,7 +209,10 @@ int main(int argc, char **argv)
         nfx::StandbyFilter adaptive(&manager, &displayPoll, Hwtcon, [] { return now; },
             [](const QObject *) { return submitted; }, [](const QObject *) { return deep; },
             nfx::StandbyTiming::hwtcon(500, 4350000), []() -> qint64 { return 0; },
-            [](qint64) { return Outcome::XonBlocked; }, [](int, int target) { revised = target; });
+            [](qint64) { return Outcome::XonBlocked; }, [](int, int target, int sleeps) {
+                check(sleeps == 30);
+                revised = target;
+            });
         submitted = now - 5780;
         QTimerEvent event(displayPoll.timerId());
         QCoreApplication::sendEvent(&displayPoll, &event);
