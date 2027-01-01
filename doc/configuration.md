@@ -18,6 +18,7 @@ NickelFix also updates `.adds/nickel-fix/mod.manifest` at startup so NickelModMa
 | `ntf_enabled:0` | NickelFix4 | Disable the Qt5 KEPUB renderer group. |
 | `ntf_hinting_allowlist:Georgia, Kobo Nickel` | NickelFix4 | Keep native hinting for the listed font families. |
 | `nf_wifi_idle:0` | NickelFix4 | Disable the Qt5 Wi-Fi idle timeout correction. |
+| `nf_highlight_range:0` | NickelFix4 | Restore stock KEPUB highlight selection at scene dividers. This setting is independent of `ntf_enabled`. |
 | `nf_tap_idle:0` | NickelFix4 | Restore the stock Qt5 tap timer. |
 | `nf_sync_prices:0` | NickelFix4 | Disable the Qt5 wishlist cleanup correction. |
 | `nf_p365_frontlight:0` | NickelFix6 | Restore the stock maximum brightness command on [affected Clara BW readers](compatibility.md#clara-bw-frontlight). |

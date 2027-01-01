@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- NickelFix4 fixes [a KEPUB highlight that could spread to the end of the chapter](https://github.com/nicoverbruggen/NickelFix/issues/3) after a page turn.
+
 ## v1.2
 
 ### What's New

@@ -240,6 +240,12 @@ Evaluate each radio's idle state using that radio's actual power and activity st
 
 The Qt6 watchdog example has separate Wi-Fi and Bluetooth watchdogs. NickelFix6 leaves them unchanged. Validate actual radio shutdown timing and power use on hardware, including sleep/wake, reconnection and active sync. Predicate tests alone do not establish battery savings.
 
+### KEPUB highlights at scene dividers
+
+On the affected [reference builds](compatibility.md#reference-builds), WebKit can put the end of a selection on a parent element. Its offset counts children. The fallback in `kobo-highlighting.js` searches from the parent's first child, ignoring that offset, then calls `setEnd` without a character offset. The range can collapse to the chapter heading after Nickel has already recorded the starting element. The saved text is empty and the end precedes the start. Redrawing the highlight can then cover the rest of the chapter.
+
+After `WebkitView::addHighlightingJS()`, NickelFix4 uses `evaluateJavaScriptWithBrokenness` to [wrap the chapter’s save function](../src/nickel-qt5/kepub-reader/highlight_range.h) once. For an element endpoint outside a Kobo span, the wrapper starts at the child just before the boundary. It walks back over breaks and whitespace to the last selected text in a Kobo span and supplies the text length as the end offset. Nickel still calculates the paths and saves the annotation. Painting, ordinary text endpoints and selections without a usable text anchor pass through unchanged.
+
 ### KEPUB reader fixes
 
 These fixes target the Qt5 WebKit and font stack. They are not installed in NickelFix6. Some Qt text hooks also affect Nickel UI text, so acceptance must extend beyond book pages. The [detailed renderer analysis](kepub-reader.md) contains interception points and limitations; the [fixture guide](reader-fixtures.md) and [KEPUB reader comparisons](comparisons.md) provide examples.

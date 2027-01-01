@@ -78,6 +78,7 @@
 #include "epub_delivery.h"
 #include "svg_images.h"
 #include "chapter_hooks.h"
+#include "highlight_range.h"
 #include "detour.h"
 #include "small_caps.h"
 #include "font_dropdown.h"
@@ -87,6 +88,7 @@
 // ================= shared config =================
 // ntf_enabled controls the renderer. The sync, input, Wi-Fi, cover and library fixes
 // have their own switches under nf_enabled.
+static bool nfx_highlight_range() { return nfx_enabled() && ntf_global_config_bool("nf_highlight_range", true); }
 static bool ntf_enabled() { return nfx_enabled() && ntf_global_config_bool("ntf_enabled", true); }
 // Verbose logging is OFF by default: a healthy boot writes only the startup table. NTF_DBG lines
 // (status/info) appear only when ntf_log is on; NTF_LOG (used for problems: a fix that can't apply,
@@ -114,6 +116,8 @@ nf_wifi_idle:1
 nf_sync_prices:1
 # Schedule a check when a widget requests a long press.
 nf_tap_idle:1
+# Keep a KEPUB highlight ending before a divider inside the selected text.
+nf_highlight_range:1
 nf_book_grid:1
 nf_epub_cover:1
 nf_cover_persist:1
@@ -231,6 +235,7 @@ extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "nf_cover_fallback", "1", "retain the previous cover when its replacement is unavailable" },
     { "nf_enabled", "1", "enable NickelFix" },
     { "nf_wifi_idle", "1", "correct the Bluetooth-off Wi-Fi idle timeout on verified firmware" },
+    { "nf_highlight_range", "1", "keep KEPUB highlight endpoints inside the selection" },
     { "nf_tap_idle", "1", "schedule long-press checks only when requested" },
     { "nf_sync_prices", "1", "skip price requests inside wishlist cleanup" },
     { "ntf_enabled",            "1", "enable the Qt5 renderer fixes" },
@@ -2447,7 +2452,24 @@ static void ntf_run_page_script(void *view, bool images, bool dropcap) {
     }
 }
 
+static void (*real_addHighlightingJS)(void *) = nullptr;
+
+extern "C" __attribute__((visibility("default")))
+void nfx_addHighlightingJS(void *view) {
+    if (!real_addHighlightingJS) return;
+    real_addHighlightingJS(view);
+    if (!nfx_highlight_range() || !ntf_wv_evaluateJavaScript || !ntf_on_qt_thread(__func__)) return;
+    try {
+        ntf_wv_evaluateJavaScript(view, QString::fromLatin1(highlightRangeScript));
+    } catch (...) {
+        NTF_LOG("Skipped the KEPUB highlight correction for this chapter.");
+    }
+}
+
 static struct nh_hook NickelTypeFixHooks[] = {
+    { .sym = "_ZN10WebkitView17addHighlightingJSEv", .sym_new = "nfx_addHighlightingJS",
+      .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(real_addHighlightingJS),
+      .desc = "keep KEPUB highlight endpoints inside the selection", .optional = true },
     { .sym = "_ZN15WishlistManager15wishlistChangedEv", .sym_new = "nfx_wishlist_changed", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(nfx_native_wishlist_changed), .desc = "preserve reentrant wishlist price refreshes", .optional = true },
     { .sym = "_ZN15WishlistManager31clearPurchasedBooksFromWishlistERK6Device", .sym_new = "nfx_cleanup_wishlist", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(nfx_native_cleanup), .desc = "skip unused prices during wishlist cleanup", .optional = true },
     { .sym = "_ZNK16WirelessWatchdog27shouldAttemptToKillWirelessEv", .sym_new = "nfx_wifi_idle", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(nfx::nativeWirelessIdlePredicate), .desc = "correct Bluetooth-off Wi-Fi idle timeout", .optional = true },
@@ -2763,6 +2785,8 @@ static void ntf_log_fix_statuses(ntf_hint_marker_state_t marker) {
         QByteArray md5 = ntf_build_md5();
         NTF_LOG_PLAIN("Build md5: %s", md5.isEmpty() ? "unavailable" : md5.constData());
     }
+    if (nfx_highlight_range())
+        NTF_LOG_PLAIN("KEPUB highlight range: %s", real_addHighlightingJS && ntf_wv_evaluateJavaScript ? "attached" : "unavailable");
     ntf_log_fix_row("Glyph wobble", ntf_no_hinting(),
         real_FT_Load_Glyph && marker == NTF_HINT_MARKER_ABSENT);
     ntf_log_fix_row("Vertical text", ntf_vertfix(), ntf_vertfix_ready);

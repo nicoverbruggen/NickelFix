@@ -24,6 +24,7 @@ Find your firmware line below, then check the requirements for the fix. The [sta
 | Regenerate EPUB covers | Kobo 4.x, 5.x and 6.x | Also needs the menu, dialogs and native thumbnail writer. Applies to sideloaded EPUBs on internal storage. If live refresh is unavailable, restart Nickel to see the new artwork. |
 | Save downloaded covers | Kobo 4.x, 5.x and 6.x | Needs the grid thumbnail writer. Tolino uses a different cache. |
 | Keep the previous cover while a replacement downloads | Kobo 4.x, 5.x and 6.x | Requires a matching metadata parser and an existing cached cover. Saving downloads can work without this fix. |
+| KEPUB highlight endpoints | Kobo 4.x | Requires Nickel’s WebKit highlighting script, its injection and evaluation methods, and DOM range intersection support. Applies when saving a highlight or editing its selection. |
 | KEPUB typography, page layout, SVG images and chapter loading | Kobo 4.x | Each [WebKit fix](configuration.md#nickelfix4-kepub-reader-flags) has its own checks. Some typography fixes require [`optimizeLegibility`](configuration.md#enabling-optimizelegibility). |
 | Drop caps | Kobo 4.x, 5.x and 6.x, Nickel-based Tolino 5.x | Applies to inline initials. WebKit and the Qt6 reader use different fixes. |
 | Wi-Fi idle timeout | Kobo 4.x | Needs a shared Wi-Fi and Bluetooth watchdog. NickelFix recognizes either a separate idle check or a check inside the battery callback. See [radio behavior](#radio-behavior). |
@@ -75,6 +76,7 @@ Use these examples to reproduce a particular behavior in the [engineering guide]
 | Area | Firmware evidence |
 | --- | --- |
 | Reader weight and previews | Kobo 6.0.279225 and 6.1.286258 show the weight and preview differences. The Qt6 drop-cap example uses 6.1.286258. |
+| KEPUB highlight endpoints | Kobo 4.38.23852 and 4.46.23852 can save an end before the start at a scene divider. Kobo 6.1.286258 uses a different reader and saves the selection within the paragraph. |
 | KEPUB layout and comparison captures | Kobo 4.21.15015 and 4.46.23836 show the centering and drop-cap issues. The [Clara BW comparisons](reader-fixtures.md#screenshots) and the chapter delivery example use 4.46.23836. The shaping, mid-parse layout and small-cap examples use the 4.46 line. |
 | Letter spacing | The WebKit instruction pattern starts at `0x1303bc` in the Kobo 4.38 example and `0x130854` in 4.45. |
 | Reader view example | On Kobo 4.45.23697 the reader view needs no pointer adjustment. The destructor thunk at `+24` belongs to a different base. |

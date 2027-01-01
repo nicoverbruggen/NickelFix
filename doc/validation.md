@@ -29,6 +29,7 @@ cmake -S test -B build/tests -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/platform
 cmake --build build/tests -j 1
 ctest --test-dir build/tests --output-on-failure
 python3 -m unittest discover -s test -p 'test_*.py'
+node --test test/highlight_range.cjs
 node --test test/weight.cjs
 ```
 
@@ -82,6 +83,14 @@ Compare the same populated wishlist with `nf_sync_prices:0` and `nf_sync_prices:
 2. Keep sampling until after **Sync complete**. Compare the peaks and the counts that remain after sync. Workers can remain from startup. `VmSize` measures virtual address space. Use `VmRSS` to check resident memory separately.
 3. In a controlled test, use matching volumes without cached prices and delay price responses. Verify that cleanup requests prices with the fix off and skips those requests with it on. Check that purchased items leave the wishlist in both runs. If sync empties the test wishlist, repeat with a populated one.
 4. Open My Wishlist separately and confirm that visible prices still update. Check Store prices too. These requests can start their own workers.
+
+## KEPUB highlight endpoints
+
+Use a multi-page KEPUB chapter with an anchored heading, a paragraph ending in “Before the final sunset.” and an `<hr/>` with two ems of space above it. Give the heading and each paragraph a distinct `koboSpan` ID. Start with a fresh copy for each run.
+
+1. With `nf_highlight_range:0`, long-press “final” and drag the end handle into the gap just above the divider. Dismiss the menu and turn the page. On affected firmware, the next page is highlighted and the saved bookmark has empty text and an end at the heading.
+2. Enable the fix, restart and repeat. The next page should be clear. Turn back and reopen the book after a restart. Only “final sunset.” should be highlighted. For the exact paragraph above, both bookmark paths should identify that paragraph with offsets 11 and 24.
+3. Save an ordinary word, then extend the first highlight into the paragraph after the divider. Check that the new endpoint follows the handle and the other highlight stays intact. Existing broken bookmarks should remain unchanged.
 
 ## Tap gestures
 

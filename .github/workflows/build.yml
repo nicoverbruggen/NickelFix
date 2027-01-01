@@ -32,6 +32,8 @@ jobs:
           version="dev-$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
           ./build.sh --qt "${{ matrix.qt }}" --version "$version"
+      - if: matrix.qt == 5
+        run: node --test test/highlight_range.cjs
       - if: matrix.qt == 6
         run: node --test test/weight.cjs
       - run: python3 -m unittest discover -s test -p 'test_*.py'

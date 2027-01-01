@@ -79,6 +79,7 @@ In [two eight-hour reading sessions on one Kobo Libra 2](doc/images/libra-2-nick
 
 ### NickelFix4 (Kobo 4.x / Qt5)
 
+- **KEPUB highlights:** If you drag the selection handle into the gap before a scene divider, the highlight stops at the selected text. Previously saved highlights stay unchanged.
 - **KEPUB reader:** Sixteen fixes, including sharper SVG images, cleaner letter rendering, corrected justification and vertical CJK text, real small caps, fixed drop caps and faster chapter loading. See the [reader comparisons](doc/comparisons.md), [KEPUB reader guide](doc/kepub-reader.md) and [renderer flags](doc/configuration.md#nickelfix4-kepub-reader-flags).
 - **Wi-Fi idle timeout:** Lets Wi-Fi turn off after 2 minutes of inactivity instead of 15 minutes when Bluetooth is off, without interrupting an active sync.
 - **Wishlist sync:** Skips unused price lookups during wishlist cleanup so syncing a large wishlist doesn't waste memory or leave background tasks running after sync finishes.

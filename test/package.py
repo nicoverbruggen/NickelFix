@@ -43,7 +43,7 @@ def check(package, qt, readelf):
         raise ValueError('line-spacing feature must not be included')
     if b'nfx_request_prices' in data:
         raise ValueError('obsolete void price-vector hook must not be included')
-    patch_symbols = (b'nfx_cleanup_wishlist', b'nfx_get_price', b'nfx_wifi_idle',
+    patch_symbols = (b'nfx_addHighlightingJS', b'nfx_cleanup_wishlist', b'nfx_get_price', b'nfx_wifi_idle',
                      b'_ZN10TapGesture10setPressedEb', b'_ZN18GridViewItemWidgetC1EP7QWidget')
     if qt == 5 and not all(symbol in data for symbol in patch_symbols):
         raise ValueError('Qt5 patch entry points are missing')
@@ -51,6 +51,8 @@ def check(package, qt, readelf):
         raise ValueError('EPUB cover selection must default to enabled')
     if qt == 5 and not all(key in data for key in (b'\nnf_sync_prices:1\n', b'\nnf_tap_idle:1\n')):
         raise ValueError('Qt5 must enable wishlist cleanup suppression and the on-demand tap timer by default')
+    if qt == 5 and b'\nnf_highlight_range:1\n' not in data:
+        raise ValueError('Qt5 must enable the KEPUB highlight correction by default')
     if qt == 5 and b'\nntf_svg_images:1\n' not in data:
         raise ValueError('Qt5 must enable linked SVG rendering by default')
     if qt == 6 and b'\nnf_p365_frontlight:1\n' not in data:
