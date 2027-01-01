@@ -75,7 +75,9 @@ NickelFix detects [compatible display drivers and timers](doc/compatibility.md#s
 
 ### NickelFix battery life case study
 
-In [two eight-hour reading sessions on one Kobo Libra 2](doc/images/libra-2-nickelfix.svg), the reader used **16.3% less charge** with NickelFix installed. Adaptive Standby, changes to idle touch handling and faster chapter loading could all have contributed. We tested NickelFix as a whole, so we can't separate their effects. Savings will vary by device, settings and reading habits.
+We compared two eight-hour reading sessions on the same Kobo Libra 2. The reader used **16.3% less charge** with NickelFix installed. Adaptive Standby, changes to idle touch handling and faster chapter loading could all have contributed. We tested NickelFix as a whole, so we can't separate their effects. Savings will vary by device, settings and reading habits.
+
+![The Libra 2 used 380 mAh with stock Nickel and 318 mAh with NickelFix at 30% frontlight. NickelFix used less charge in every hour and increased time asleep from 67.3% to 78.9%.](doc/images/libra-2-nickelfix.svg)
 
 ### NickelFix4 (Kobo 4.x / Qt5)
 
