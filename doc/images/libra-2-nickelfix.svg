@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="920" viewBox="0 0 800 920" role="img" aria-labelledby="title desc">
+  <title id="title">NickelFix battery use on one Kobo Libra 2</title>
+  <desc id="desc">In two eight-hour reading sessions, stock Nickel used 380 mAh and Nickel with NickelFix used 318 mAh. NickelFix used less charge in every hour. Time asleep rose from 67.3% to 78.9%. This comparison measures all of NickelFix.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".3"><stop stop-color="#102e43"/><stop offset="1" stop-color="#155564"/></linearGradient>
+    <clipPath id="frame"><rect width="800" height="920" rx="18"/></clipPath>
+    <path id="star" d="M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z"/>
+  </defs>
+  <style>
+    text {font-family: Arial, Helvetica, sans-serif}
+    .bold {font-weight:700}
+    .small {font-size:16px}
+    .label {font-size:14px;letter-spacing:1.6px;font-weight:700}
+  </style>
+  <g clip-path="url(#frame)" fill="#112f42" font-size="18">
+    <rect width="800" height="920" fill="white"/>
+    <g id="night">
+      <rect width="800" height="235" fill="url(#sky)"/>
+      <path fill="#28717a" d="M433 235Q533 209 591 174T700 155Q747 162 800 114V235Z"/>
+      <path fill="#1c5965" d="M475 235Q533 184 650 196T800 153V235Z"/>
+      <path fill="#09293c" d="M420 235Q497 205 602 219C702 233 730 174 800 186V235Z"/>
+      <path fill="#ffdf92" d="M583 48A37 37 0 1 0 620 96 40 40 0 0 1 583 48Z"/>
+      <g fill="#b9ece3">
+        <use href="#star" x="499" y="92"/><use href="#star" x="641" y="36"/><use href="#star" x="760" y="72"/>
+        <circle cx="540" cy="36" r="2"/><circle cx="604" cy="149" r="2"/><circle cx="731" cy="31" r="2"/><circle cx="532" cy="152" r="2"/>
+      </g>
+      <g transform="rotate(9 685 139)">
+        <rect x="628" y="73" width="126" height="143" rx="12" fill="#092739"/>
+        <rect x="625" y="68" width="126" height="143" rx="12" fill="#a3d8d1" stroke="#092739" stroke-width="3"/>
+        <rect x="634" y="79" width="94" height="121" rx="3" fill="#fffbed" stroke="#1b4754" stroke-width="2"/>
+        <path stroke="#124359" stroke-width="5" stroke-linecap="round" d="M666 96h30M739 115v16m0 16v16"/>
+        <path stroke="#648284" stroke-width="3" stroke-linecap="round" d="M648 111h66m-66 9h66m-66 9h60m-60 9h66m-66 9h38m-38 15h66m-66 9h66m-66 9h48"/>
+      </g>
+    </g>
+    <text class="label" fill="#ade7dd" x="40" y="41">BATTERY LIFE   /   CASE STUDY</text>
+    <text class="bold" fill="#fff" x="38" y="87" font-size="34">NickelFix on Kobo Libra 2</text>
+    <text class="bold" fill="#ffdf92" x="36" y="158" font-size="68">16.3%<tspan dx="16" font-size="31" fill="#fff">less charge used</tspan></text>
+    <text fill="#d5efee" x="40" y="201" font-size="20">Eight hours of reading with the frontlight at 30%</text>
+    <text class="bold" x="40" y="281" font-size="26">Charge used each hour (mAh)</text>
+    <text x="40" y="310" fill="#526573">With NickelFix, the reader used less charge in all eight hours.</text>
+    <g id="hourly-mAh" class="bold small" text-anchor="middle">
+      <path d="M44 358H590M44 408H590M44 458H590M44 508H590" stroke="#e1e9ed"/>
+      <g fill="#425878">
+      <polyline fill="none" stroke="#425878" stroke-width="3" stroke-linejoin="round" points="64,388 136,388 208,398 280,378 352,378 424,398 496,358 568,378"/>
+      <circle cx="64" cy="388" r="5"/><text x="64" y="374">47</text>
+      <circle cx="136" cy="388" r="5"/><text x="136" y="374">47</text>
+      <circle cx="208" cy="398" r="5"/><text x="208" y="384">46</text>
+      <circle cx="280" cy="378" r="5"/><text x="280" y="364">48</text>
+      <circle cx="352" cy="378" r="5"/><text x="352" y="364">48</text>
+      <circle cx="424" cy="398" r="5"/><text x="424" y="384">46</text>
+      <circle cx="496" cy="358" r="5"/><text x="496" y="344">50</text>
+      <circle cx="568" cy="378" r="5"/><text x="568" y="364">48</text>
+    </g>
+    <g fill="#00786e">
+      <polyline fill="none" stroke="#00786e" stroke-width="3" stroke-linejoin="round" points="64,468 136,478 208,468 280,458 352,458 424,448 496,458 568,448"/>
+      <circle cx="64" cy="468" r="5"/><text x="64" y="493">39</text>
+      <circle cx="136" cy="478" r="5"/><text x="136" y="503">38</text>
+      <circle cx="208" cy="468" r="5"/><text x="208" y="493">39</text>
+      <circle cx="280" cy="458" r="5"/><text x="280" y="483">40</text>
+      <circle cx="352" cy="458" r="5"/><text x="352" y="483">40</text>
+      <circle cx="424" cy="448" r="5"/><text x="424" y="473">41</text>
+      <circle cx="496" cy="458" r="5"/><text x="496" y="483">40</text>
+      <circle cx="568" cy="448" r="5"/><text x="568" y="473">41</text>
+    </g>
+      <g fill="#526573" font-weight="400">
+        <text x="64" y="534">1h</text>
+        <text x="136" y="534">2h</text>
+        <text x="208" y="534">3h</text>
+        <text x="280" y="534">4h</text>
+        <text x="352" y="534">5h</text>
+        <text x="424" y="534">6h</text>
+        <text x="496" y="534">7h</text>
+        <text x="568" y="534">8h</text>
+      </g>
+    </g>
+    <g class="bold">
+      <text x="610" y="372" fill="#425878">Stock Nickel</text>
+      <text x="610" y="398" fill="#425878" font-size="20">380 mAh total</text>
+      <text x="610" y="454" fill="#00786e">With NickelFix</text>
+      <text x="610" y="480" fill="#00786e" font-size="20">318 mAh total</text>
+    </g>
+    <path d="M40 558H760" stroke="#cfdddf"/>
+    <g id="results">
+      <text x="40" y="596" class="bold" font-size="24">More time asleep, less CPU time</text>
+      <text x="40" y="627">With NickelFix, the Kobo slept for 56 minutes longer (78.9% of the run vs. 67.3%).</text>
+      <text x="40" y="652">Nickel used 43.7% less CPU time overall, including the effect of longer sleep.</text>
+      <rect x="40" y="678" width="720" height="100" rx="12" fill="#e2f5ef"/>
+      <text x="60" y="710" class="label" fill="#00685e">ESTIMATED READING TIME PER CHARGE</text>
+      <text x="60" y="753" class="bold" font-size="32">29.2 h → 34.8 h</text>
+      <text x="340" y="735" class="small">About 19.5% longer if these rates hold</text>
+      <text x="340" y="757" class="small">across the same usable battery capacity.</text>
+    </g>
+    <g class="small" fill="#475e6c">
+      <text x="40" y="812">One device on firmware 4.38.23852. Each run used the same book, with 1,439 page</text>
+      <text x="40" y="835">turns 20 seconds apart and Wi-Fi and Bluetooth off. Starting charge levels differed.</text>
+      <text x="40" y="869" class="bold">Adaptive Standby and other reader optimizations may both have contributed.</text>
+      <text x="40" y="892">Battery savings vary by device, settings and reading habits.</text>
+    </g>
+  </g>
+</svg>

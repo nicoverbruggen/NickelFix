@@ -73,6 +73,10 @@ NickelFix learns from the display and successful sleep periods, so you don't nee
 
 NickelFix detects [compatible display drivers and timers](doc/compatibility.md#standby-timing) automatically. Nickel still decides whether to sleep. If NickelFix can't verify the timing or loses reliable feedback, Nickel uses its normal schedule. See [how Adaptive Standby works](doc/kobo-engineering.md#standby-timing) for technical details.
 
+### NickelFix battery life case study
+
+In [two eight-hour reading sessions on one Kobo Libra 2](doc/images/libra-2-nickelfix.svg), the reader used **16.3% less charge** with NickelFix installed. Adaptive Standby, changes to idle touch handling and faster chapter loading could all have contributed. We tested NickelFix as a whole, so we can't separate their effects. Savings will vary by device, settings and reading habits.
+
 ### NickelFix4 (Kobo 4.x / Qt5)
 
 - **KEPUB reader:** Sixteen fixes, including sharper SVG images, cleaner letter rendering, corrected justification and vertical CJK text, real small caps, fixed drop caps and faster chapter loading. See the [reader comparisons](doc/comparisons.md), [KEPUB reader guide](doc/kepub-reader.md) and [renderer flags](doc/configuration.md#nickelfix4-kepub-reader-flags).
